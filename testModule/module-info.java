@@ -5,5 +5,6 @@ module Coordinator{
   requires java.desktop;
   requires jdk.httpserver;
   requires java.management;
+  requires java.compiler;
   exports mainCoordinator;
 }
