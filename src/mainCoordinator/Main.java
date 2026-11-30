@@ -46,7 +46,6 @@ import core.E.Literal;
 import core.OtherPackages;
 import fileAssociations.FileAssociations;
 import fileAssociations.Icon;
-import fileAssociations.WindowIcon;
 import fileSupport.NativeLocaleForcer;
 import naiveBackend.BackendTools;
 import realSourceOracle.RealSourceOracleWithZip;
@@ -142,8 +141,8 @@ public final class Main{
   public static void replaced(Path launcher, Path command){
     JavacTool.managerFolderOf(command).filter(d -> !JavacTool.managerFolderOf(launcher).equals(Optional.of(d))).ifPresent(d -> removeAtOnce(d, command));
   }
-  public static void reconcile(Path launcher, String name, List<Icon> extensions, List<String> taken, List<WindowIcon> windows, Path icon, Function<String,RuntimeException> ambiguous){
-    FileAssociations.reconcile(identity(launcher), name, belongsToFamily, launcher, extensions, taken, windows, icon, c -> replaced(launcher, c),
+  public static void reconcile(Path launcher, String name, List<Icon> extensions, List<String> taken, Path icon, Function<String,RuntimeException> ambiguous){
+    FileAssociations.reconcile(identity(launcher), name, belongsToFamily, launcher, extensions, taken, icon, c -> replaced(launcher, c),
       ambiguous, h -> new Held(h, true), h -> new Held(h, false), Violation::associationNotWritable, Violation::associationLeftHalfDone);
   }
   public static void eradicateAll(){ FileAssociations.eradicateAll(belongsToFamily, Violation::associationLeftHalfDone); }
@@ -153,7 +152,7 @@ public final class Main{
     var l= launcher.get();
     if (!belongsToFamily.test(identity(l))){ return; }
     var icon= appDir.resolve("icon.png");
-    try{ hold(taken -> reconcile(l, "Fearless Portable", List.of(new Icon(".fearless", l, icon)), taken, List.of(), icon,
+    try{ hold(taken -> reconcile(l, "Fearless Portable", List.of(new Icon(".fearless", l, icon)), taken, icon,
       reported -> Violation.associationsAmbiguous(reported).withRecovery("Remove all Fearless registrations", Main::eradicateAll)),
       h -> askOnDesktop(Violation.associationQuestion(h, e -> "", "ends Fearless")), new ArrayList<>()); }
     catch (Held h){ throw h.error(e -> ""); }

@@ -186,25 +186,25 @@ final class Project{
   }
   private static final byte[] pngHead= {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
   private void writeIcons(MainsInfo manifest, Path stdLibBase, String projectName){
-    manifest.mains().forEach((main, m) -> m.icons().forEach(icon -> writeIcon(main, written(m, icon), icon, stdLibBase, projectName)));
+    manifest.mains().forEach((main, m) -> m.icons().forEach(icon -> writeIcon(main, m, icon, stdLibBase, projectName)));
   }
-  /// the kind and the claim of the icon as the source writes the claim, for the error of a refused icon
-  private static Map.Entry<String,MainsInfo.Claim> written(MainsInfo.Main m, MainsInfo.Claim icon){
-    var shortcut= m.shortcuts().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Map.entry("Shortcut", c));
-    var openWith= m.openWiths().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Map.entry("OpenWith", c));
-    return shortcut.or(() -> openWith).orElse(Map.entry("PreLoadIcon", icon));
+  /// the error of a refused icon names the kind and the claim of the icon as the source writes the claim
+  private static UserError refused(String main, MainsInfo.Main m, MainsInfo.Claim icon, String problem){
+    var shortcut= m.shortcuts().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Report.iconRefused(main, "Shortcut", c, problem));
+    var openWith= m.openWiths().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Report.iconRefused(main, "OpenWith", c, problem));
+    return shortcut.or(() -> openWith).orElseThrow();
   }
-  private void writeIcon(String main, Map.Entry<String,MainsInfo.Claim> claim, MainsInfo.Claim icon, Path stdLibBase, String projectName){
+  private void writeIcon(String main, MainsInfo.Main m, MainsInfo.Claim icon, Path stdLibBase, String projectName){
     var inProject= !icon.icon().startsWith(base+".");
     var file= (inProject ? folder : stdLibBase).resolve(icon.diskPath());
     var steps= icon.zipSteps().isEmpty() ? List.<String>of() : List.of(icon.zipSteps().split(";"));
     var since= inProject ? new Since(Fs.lastModified(out.resolve(startFile)), projectName) : Since.anyTime;
     var bytes= since.read(file, () -> icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry()));
-    if (bytes.length < 24 || !Arrays.equals(bytes, 0, 16, pngHead, 0, 16)){ throw Report.iconRefused(main, claim.getKey(), claim.getValue(), "is not a PNG image"); }
+    if (bytes.length < 24 || !Arrays.equals(bytes, 0, 16, pngHead, 0, 16)){ throw refused(main, m, icon, "is not a PNG image"); }
     var w= ByteBuffer.wrap(bytes).getInt(16);
     var h= ByteBuffer.wrap(bytes).getInt(20);
-    if (w != h || w < 64 || w > 1024){ throw Report.iconRefused(main, claim.getKey(), claim.getValue(), "is "+w+"x"+h+" pixels"); }
-    if (!decodes(bytes)){ throw Report.iconRefused(main, claim.getKey(), claim.getValue(), "is not a PNG image"); }
+    if (w != h || w < 64 || w > 1024){ throw refused(main, m, icon, "is "+w+"x"+h+" pixels"); }
+    if (!decodes(bytes)){ throw refused(main, m, icon, "is not a PNG image"); }
     var files= Coordinator.iconFiles(folder, icon);
     replace(files.getFirst(), bytes);
     if (files.size() > 1){
