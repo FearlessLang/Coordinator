@@ -32,7 +32,6 @@ import main.FrontendLogicMain;
 import main.FrontendLogicMain.TestSource;
 import naiveBackend.BackendTools;
 import naiveBackend.NaiveBackendLogicMain;
-import offensiveUtils.Require;
 import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
@@ -53,9 +52,9 @@ import utils.Push;
 public interface Coordinator{
   static String runMains(List<String> jvmArgs, List<Path> jarDirs, String mainClass, IntConsumer ended) throws InterruptedException{
     var sb= new StringBuilder();
-    var jvm= startProgram(jvmArgs, jarDirs, mainClass, s -> { sb.append(s); System.out.print(s); });
-    var ec= jvm.await();
-    Require.check(ec==0 || ec==1, "Exit code "+ec+" from\n"+Join.of(jvm.cmd(), "", "\n", "")+"\nOutput:\n"+sb);
+    Consumer<String> out= s -> { sb.append(s); System.out.print(s); };
+    var ec= startProgram(jvmArgs, jarDirs, mainClass, out).await();
+    if (ec!=0 && ec!=1){ out.accept(Report.mainsStopped(mainClass, ec)); }
     ended.accept(ec);
     return sb.toString();
   }

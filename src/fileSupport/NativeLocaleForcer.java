@@ -61,8 +61,8 @@ public final class NativeLocaleForcer{
     catch (Throwable e){ throw Violation.couldNotForceEnglish("The call into the operating system failed.", e); }
   }
   @SuppressWarnings("restricted")
-  public static void nonReparentingOnSway(){
-    if (System.getenv("SWAYSOCK") == null){ return; }
+  public static void nonReparenting(){
+    if (System.getenv("SWAYSOCK")==null && System.getenv("HYPRLAND_INSTANCE_SIGNATURE")==null){ return; }
     var setenv= linker.downcallHandle(linker.defaultLookup().findOrThrow("setenv"), FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT));
     try (var arena= Arena.ofConfined()){ int _= (int)setenv.invokeExact(arena.allocateFrom("_JAVA_AWT_WM_NONREPARENTING"), arena.allocateFrom("1"), 1); }
     catch (Throwable e){ throw Bug.of(e); }

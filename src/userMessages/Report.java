@@ -112,6 +112,9 @@ Path:
 Start Fearless on an existing project folder, or on a file inside one.
 """.formatted(path(given.toString())));
   }
+  public static String mainsStopped(String mainClass, int exitCode){
+    return "The mains of package "+disp(mainClass.substring(1, mainClass.lastIndexOf('.')))+" did not finish: the process running them ended with exit code "+exitCode+".\n";
+  }
   public static UserError fileNamesNotUtf8(String encoding){ return new UserError("""
 Fearless was started with file names read as %s.
 
