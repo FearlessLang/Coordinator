@@ -33,7 +33,7 @@ public final class Backend{
   final BackendTools tools;
   final HashMap<String,BytecodeLineFix> fixers= new HashMap<>();
   final TreeMap<String,String> mains= new TreeMap<>();
-  final TreeMap<String,String> preloaded= new TreeMap<>();
+  final TreeMap<String,String> defaultIcons= new TreeMap<>();
   final Map<TName,Literal> local;
   public Backend(Path out, BackendTools tools){
     assert Require.nonNull(out, tools);
@@ -76,10 +76,9 @@ public final class Backend{
     if (!abstractOnly){ sb.a(nameMethod(l, "default")); }
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+"}\n"+cacheField(l)); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
-    if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); preloaded.put(l.name().s(), preloaded(l)); }
+    if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
     fixers.put(iface, sb);
   }
-  private String preloaded(Literal l){ return Join.of(MainsInfo.icons(l.cs()).stream().map(n -> javaStrLit(n.s())+", "+typeName(n)+".instance"), "", ", ", ""); }
   String nameMethod(Literal l, String modifier){
     var named= new TName("base.Named", 0, Pos.unknown);
     var fromNamed= l.ms().stream().anyMatch(m -> m.sig().m().equals(new MName(".name", 0)) && m.sig().origin().equals(named));
@@ -169,7 +168,7 @@ public final class Backend{
       .append("  public static void main(String[] args){ var ok= true; for (String n: args.length == 0 ? all : args){ ok&= run(n); } if (!ok){ System.exit(1); } }\n")
       .append("  static boolean run(String n){\n");
     mains.forEach((n,iface) -> sb
-      .append("    if (n.equals(\"").append(n).append("\")){ _base._FluentGUI.preload(").append(preloaded.get(n)).append("); return _base.Util.topLevel(()->")
+      .append("    if (n.equals(\"").append(n).append("\")){ _base._FluentGUI.startMain(n, ").append(defaultIcons.get(n)).append(".instance); return _base.Util.topLevel(()->")
       .append(iface).append(".instance.imm$main$1(").append(typeName(new TName("base._CapProcess", 0, Pos.unknown))).append(".system())); }\n"));
     sb.append("    throw new AssertionError(\"No main called \"+n+\" in package ").append(tools.pkgName()).append("\");\n  }\n}\n");
     Fs.writeUtf8(out.resolve("Main.java"), sb.toString());

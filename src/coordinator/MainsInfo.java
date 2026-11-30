@@ -96,8 +96,7 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
     UserError err(Info i, String what){ return Info.err(text, i.span(), "Expected "+what+" here."); }
   }
   public static List<TName> icons(List<T.C> cs){
-    var shortcuts= icons(cs, "Shortcut");
-    return Stream.of(shortcuts, Stream.of(new TName("base.IconsFearless", 0, Pos.unknown)), icons(cs, "PreLoadIcon"), icons(cs, "OpenWith"))
+    return Stream.of(icons(cs, "Shortcut"), Stream.of(new TName("base.IconsFearless", 0, Pos.unknown)), icons(cs, "OpenWith"))
       .flatMap(s -> s).gather(DistinctBy.of(TName::s)).toList();
   }
   private static Stream<TName> icons(List<T.C> cs, String kind){ return cs.stream().filter(c -> LiteralDeclarations.claims.contains(c.name()) && c.name().simpleName().equals(kind)).map(c -> Of.name(c.ts().getFirst())); }
