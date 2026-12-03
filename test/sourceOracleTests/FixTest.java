@@ -404,6 +404,7 @@ x""", "Renamed lib/DES\u212ATOP.INI to des_top.ini\n", "lib/\nlib/des_top.ini=x\
   }
   @Test void movesAHiddenFolderHoldingTwoNamesEqualAfterCaseChangesToTheFixFolder(@TempDir Path tmp){
     var root= root(tmp);
+    Fs.writeUtf8(root.resolve("keep.txt"), "k");
     Fs.writeUtf8(root.resolve(".a/x"), "lower");
     if (Fs.isLinux()){ Fs.writeUtf8(root.resolve(".a/X"), "upper"); }
     assertEquals(Fs.isLinux() ? "Moved .a to "+tmp.resolve("root_fix").resolve(".a")+"\n" : "", fix(root));
