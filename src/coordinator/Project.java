@@ -83,10 +83,7 @@ final class Project{
   static String name(Path folder){ return folder.getFileName().toString(); }
   List<Pkg> packages(){ return Stream.concat(Stream.of(new Pkg(base, 0, List.of())), ownPackages.stream()).toList(); }
   Path outFolder(String pkg){ return pkg.equals(base) ? c.baseCachePath().orElseThrow() : out; }
-  Optional<Api> optApi(String pkg){
-    var info= outFolder(pkg).resolve(file(pkg, "info"));
-    return OutputHelper.read(info).map(s -> new LimitedJsonParser(s, info).api());
-  }
+  Optional<Api> optApi(String pkg){ return api(outFolder(pkg).resolve(file(pkg, "info"))); }
   List<Pkg> lowerPackages(Pkg p){ return packages().stream().filter(q -> q.rank() < p.rank()).toList(); }
   /// What an info file records of the maps of its package: the packages of lower rank and the map directives.
   String maps(Pkg p){
@@ -94,14 +91,14 @@ final class Project{
     var directives= rankMap.getOrDefault(p.name(), Map.of()).entrySet().stream().map(e -> e.getKey()+" "+e.getValue().split(" ")[0]).sorted();
     return Join.of(lower, "", "\n", "")+"\n---\n"+Join.of(directives, "", "\n", "", "");
   }
-  private static Api api(Path info){ return new LimitedJsonParser(OutputHelper.read(info).orElseThrow(), info).api(); }
+  private static Optional<Api> api(Path info){ return OutputHelper.read(info).map(s -> new LimitedJsonParser(s, info).api()); }
   private static List<Path> infoFiles(Path out){
     if (!Fs.exists(out)){ return List.of(); }
     try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> f.getFileName().toString().matches("_[a-z][a-z0-9_]*\\.info")).sorted().toList(); }
   }
   static MainsInfo manifest(Coordinator c, Path folder){
     var infos= Stream.concat(Stream.of(c.baseCachePath().orElseThrow().resolve(file(base, "info"))), infoFiles(folder.resolve(Coordinator.outDir)).stream());
-    return MainsInfo.merge(infos.map(f -> api(f).manifest()));
+    return MainsInfo.merge(infos.map(f -> api(f).orElseThrow().manifest()));
   }
   static List<Seen> visible(Path folder){
     var res= new ArrayList<Seen>();
@@ -209,7 +206,7 @@ final class Project{
   static void chooseExtensions(Path folder, Set<String> taken){
     var used= new HashSet<>(taken);
     for (var info : infoFiles(folder.resolve(Coordinator.outDir))){
-      var manifest= api(info).manifest();
+      var manifest= api(info).orElseThrow().manifest();
       var chosen= manifest.withExtensions((main, shortcut, claim) -> claim.extension().isEmpty() ? free(name(folder), main, shortcut, claim, used) : claim.extension());
       if (!chosen.equals(manifest)){ replace(info, OutputHelper.withManifest(OutputHelper.read(info).orElseThrow(), chosen)); }
     }
