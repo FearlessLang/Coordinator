@@ -2866,6 +2866,25 @@ App:Main{s->base.Debug#(`app`)}
     Fs.writeUtf8(root.resolve("notes.zip"), "not a zip\n");
     assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
   }
+  @Test void aLinkInsideTheProjectHoldsNoPackage(@TempDir Path tmp) throws Exception{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_app/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+""");
+    var target= Files.createDirectories(tmp.resolve("target"));
+    for (var name : List.of("notes", ".notes")){
+      if (!Fs.isWindows()){ Files.createSymbolicLink(root.resolve(name), target); continue; }
+      assertEquals(0, new ProcessBuilder("cmd", "/c", "mklink", "/J", root.resolve(name).toString(), target.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor());
+    }
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("[###]This path is a symbolic link/junction/mount point.[###]", ex.getMessage());
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.compileNotEnded, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
+  }
   @Test void aDeletedPackageInfoFileForcesARecompile(@TempDir Path tmp) throws Exception{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo,"foo"]{s->base.Debug#(`foo`)}

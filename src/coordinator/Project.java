@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -105,12 +106,13 @@ final class Project{
     visible(folder, List.of(), res);
     return res;
   }
+  /// A link is no visible path: the compile, not the list of the packages, gives the error of that link.
   private static void visible(Path p, List<String> segments, ArrayList<Seen> res){
     var directory= Fs.isDirectory(p);
     res.add(new Seen(p, segments, directory || p.getFileName().toString().endsWith(".zip")));
     if (!directory){ return; }
-    try (var s= Fs.of(() -> Fs.list(p))){
-      s.filter(f -> !f.getFileName().toString().startsWith(".")).sorted().toList()
+    try (var s= Fs.of(() -> Files.list(p))){
+      s.filter(f -> !f.getFileName().toString().startsWith(".") && !Fs.isLink(f)).sorted().toList()
         .forEach(f -> visible(f, Stream.concat(segments.stream(), Stream.of(f.getFileName().toString())).toList(), res));
     }
   }
