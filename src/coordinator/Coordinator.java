@@ -106,9 +106,6 @@ public interface Coordinator{
       .map(c -> Fs.fileNameOfType(e.getKey().substring(e.getKey().indexOf('.')+1)).orElseThrow()+"."+c.extension())).toList();
   }
   static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon){ return Project.iconBytes(folder, stdLibBase, icon, Since.anyTime); }
-  default Path docs(Path folder, String packageName){
-    return packageName.equals(Project.base) ? baseCachePath().orElseThrow().resolve("_base.html") : folder.resolve(outDir).resolve("_"+packageName+".html");
-  }
   /// Compiles, then runs the mains of the packages of the highest rank.
   default String main(Path project, Path stdLibBase) throws InterruptedException{
     compile(project, stdLibBase, "code");

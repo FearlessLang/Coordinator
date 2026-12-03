@@ -2821,6 +2821,24 @@ B:Main{s->base.Debug#(`b`)}
 }
 """, manifests(root));
   }
+  @Test void aPackageWithNoFileIsNotAPackageOfTheProject(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_lib/_rank_core.fear
+iii
+Lib:{}
+jjj
+_app/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+""");
+    compile(coordinator(root), root);
+    Fs.rmTree(root.resolve("_lib"));
+    var res= coordinator(root).packages(root, "code");
+    assertEquals(List.of("app"), Stream.concat(res.upToDate().stream(), res.outOfDate().stream()).toList());
+  }
   @Test void aDeletedPackageInfoFileForcesARecompile(@TempDir Path tmp) throws Exception{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo,"foo"]{s->base.Debug#(`foo`)}
