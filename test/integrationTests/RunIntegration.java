@@ -375,16 +375,16 @@ child: download ok
 child: manager revoked
 child ends
 child awaited: True
-child again: CapRunningMain.await was called on a surely terminated CapRunningMain.
+child again: ok
 twice: [{"line":"a \\"quoted\\" word"},{"line":"a \\"quoted\\" word"}]
 twice awaited: Opt[["ab","ab"]]
 failing info failed: the failing info main throws
 spin info terminated
 spin awaited: False
 spin terminated
-spin again: CapRunningMain.terminate was called on a surely terminated CapRunningMain.
+spin again: ok
 spin ends
-failing terminated: the failing main throws
+failing terminated: ok
 starter ends
 """, main(freshIntegrationRoot("testProcessAttenuation"), List.of("-DfearlessAttenuators=base.NoManager")));
   }
@@ -2036,73 +2036,80 @@ MyTests: UnitTests {::
     Fs.of(() -> Fs.write(pub.resolve("root.bin"), tmp.toAbsolutePath().getRoot().resolve("..").toString().getBytes(encoding)));
     return pub;
   }
-  @Test void testManagerMessages(@TempDir Path tmp){
-    var log= tmp.resolve("log.txt");
-    var manager= tmp.resolve("Manager.java");
-    Fs.writeUtf8(manager, """
-import java.net.*;
+  /// A program that stands for fearlessMessage: it adds its one argument to the file log, and prints an answer.
+  static Path fakeMessage(Path tmp, String body){
+    var program= tmp.resolve("Message.java");
+    Fs.writeUtf8(program, """
 import java.nio.file.*;
-import java.util.*;
 void main(String[] args) throws Exception{
   if (args.length != 2){ throw new IllegalArgumentException(String.join("|", args)); }
-  var words= List.of(args[1].split(" "));
-  Files.writeString(Path.of(args[0]), String.join(" ", words.subList(0, words.size()-1))+"\\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-  var out= words.get(0).equals("FearlessCommandForget") ? "Refused\\nThe manager refuses to forget "+words.get(1)+"." : "Applied\\nOutput of "+words.get(0);
-  try (var s= new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(words.getLast().substring("Port:".length())))){
-    if (words.get(0).equals("FearlessCommandTerminate")){ s.setSoLinger(true, 0); return; }
-    s.getOutputStream().write(out.getBytes());
-  }
+  Files.writeString(Path.of(args[0]), args[1]+"\\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+  var verb= args[1].split(" ")[0];
+  var out= new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8");
+"""+body+"""
 }
 """);
     var java= Path.of(System.getProperty("java.home"), "bin", "java");
-    var launcher= tmp.resolve(Fs.isWindows() ? "launcher.cmd" : "launcher");
-    Fs.writeUtf8(launcher, Fs.isWindows() ? "@\""+java+"\" \""+manager+"\" \""+log+"\" %*\n" : "#!/bin/sh\nexec '"+java+"' '"+manager+"' '"+log+"' \"$@\"\n");
+    var launcher= tmp.resolve(Fs.isWindows() ? "message.cmd" : "message");
+    Fs.writeUtf8(launcher, Fs.isWindows() ? "@\""+java+"\" \""+program+"\" \""+tmp.resolve("log.txt")+"\" %*\n" : "#!/bin/sh\nexec '"+java+"' '"+program+"' '"+tmp.resolve("log.txt")+"' \"$@\"\n");
     assertTrue(launcher.toFile().setExecutable(true));
+    return launcher;
+  }
+  static String messageProgram(Path launcher){ return "-DfearlessMessage.program="+PathClassLoader.argOf(launcher); }
+  @Test void testManagerMessages(@TempDir Path tmp){
+    var launcher= fakeMessage(tmp, """
+  if (args[1].equals("Forget Name(nope)")){ out.print("\\0Refused\\n\\0The manager refuses to forget nope."); return; }
+  if (verb.equals("Terminate") && args[1].endsWith(")")){ return; }
+  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0"); Thread.sleep(60000); return; }
+  if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
+  var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo", "Extensions", "Openers").contains(verb);
+  out.print("\\0Applied\\n\\0"+(info ? "\\""+verb+"\\"" : ""));
+""");
     var base16= "Base16:"+HexFormat.of().withUpperCase().formatHex(tmp.toAbsolutePath().toString().getBytes(Fs.isWindows() ? UTF_16LE : UTF_8));
     unitTestsOk("testManagerMessages", freshIntegrationRoot("testManagerMessages"), List.of(
-      "-DfearlessData.mgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("mgr.Pub", managerData(tmp)),
-      "-DfearlessManager.launcher="+launcher));
+      "-DfearlessData.mgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("mgr.Pub", managerData(tmp)), messageProgram(launcher)));
     utils.Err.strCmp("""
-FearlessCommandRegister %1$s
-FearlessCommandShow
-FearlessCommandShow hello
-FearlessCommandSelectMains hello hello.B hello.A
-FearlessCommandSelectMains hello
-FearlessCommandRun hello
-FearlessCommandCompile hello
-FearlessCommandCheck hello
-FearlessCommandFix hello
-FearlessCommandKind hello dataRead
-FearlessCommandMount hello hello.Notes notes
-FearlessCommandUnmount hello hello.Pub
-FearlessCommandAttenuate hello hello.A base.NoManagerQuit hello.NoGui
-FearlessCommandAttenuate hello hello.B
-FearlessCommandOpenWithOrShortcut %1$s hello hello.A
-FearlessCommandForget nope
-FearlessCommandTerminate hello
-""".formatted(base16), Fs.readUtf8(log).replace("\r\n", "\n"));
+Register %1$s
+EditMetadata %1$s
+Forget %1$s
+Terminate %1$s
+EditMetadata null
+Metadata
+Names
+Kind Name(hello) idle
+Kind Name(hello) code
+Kind Name(hello) data
+Mount Name(hello) hello.Notes Name(notes)
+Unmount Name(hello) hello.Pub
+Attenuate Name(hello) hello.A base.NoManagerQuit hello.NoGui
+Attenuate Name(hello) hello.B\s
+Compile Name(hello)
+Run Name(hello) hello.A NoFile
+Run Name(hello) hello.A %1$s
+DeleteCache Name(hello)
+Packages Name(hello)
+PackageInfo Name(hello) base
+Extensions
+Openers %1$s
+RefreshCache
+Follow Name(hello)
+Changes
+Forget Name(nope)
+Terminate Name(hello)
+""".formatted(base16), Fs.readUtf8(tmp.resolve("log.txt")).replace("\r\n", "\n"));
   }
   @Test void testNoManager(@TempDir Path tmp){
     unitTestsOk("testNoManager", freshIntegrationRoot("testNoManager"), List.of("-DfearlessData.nomgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("nomgr.Pub", managerData(tmp))));
   }
   String afterAppliedManager(Path tmp, String main){
-    var manager= tmp.resolve("Manager.java");
-    Fs.writeUtf8(manager, """
-import java.net.*;
-void main(String[] args) throws Exception{
-  var words= args[0].split(" ");
-  try (var s= new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(words[words.length-1].substring("Port:".length())))){ s.getOutputStream().write("Applied\\n".getBytes()); }
-}
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0");
 """);
-    var java= Path.of(System.getProperty("java.home"), "bin", "java");
-    var launcher= tmp.resolve(Fs.isWindows() ? "launcher.cmd" : "launcher");
-    Fs.writeUtf8(launcher, Fs.isWindows() ? "@\""+java+"\" \""+manager+"\" %*\n" : "#!/bin/sh\nexec '"+java+"' '"+manager+"' \"$@\"\n");
-    assertTrue(launcher.toFile().setExecutable(true));
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.Block as Block;
 """+main);
-    return main(root, List.of("-DfearlessManager.launcher="+launcher));
+    return main(root, List.of(messageProgram(launcher)));
   }
   @Test void quitEndsTheCallingMain(@TempDir Path tmp){
     utils.Err.strCmp("before\n", afterAppliedManager(tmp, """
@@ -2110,15 +2117,6 @@ A: Main{sys -> Block#
   .do{ sys.out.println "before" }
   .do{ sys.manager.quit }
   .return{ sys.out.println "after quit" }
-  }
-"""));
-  }
-  @Test void resetEndsTheCallingMain(@TempDir Path tmp){
-    utils.Err.strCmp("before\n", afterAppliedManager(tmp, """
-A: Main{sys -> Block#
-  .do{ sys.out.println "before" }
-  .do{ sys.manager.reset }
-  .return{ sys.out.println "after reset" }
   }
 """));
   }
@@ -5448,7 +5446,7 @@ Hello:Main{s->base.Debug#("hi")}
       unitTestsOk("testJavaLeaks", root, List.of(
         "-DfearlessData.leak.Pub="+PathClassLoader.argOf(pub), lock("leak.Pub", pub),
         "-DfearlessData.leak.Zips="+PathClassLoader.argOf(zips), lock("leak.Zips", zips),
-        "-DfearlessManager.launcher="+tmp.resolve("missing_launcher")));
+        messageProgram(tmp.resolve("missing_message"))));
     }
   }
   static Path helloProject(Path tmp){

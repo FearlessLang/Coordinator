@@ -1,5 +1,6 @@
 package coordinator;
 
+import fileSupport.LogFiles;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -144,6 +145,7 @@ final class Project{
   static void compile(Coordinator c, Path folder, Path stdLibBase, String kind){
     if (state(folder, kind) == ProjectState.upToDate){ return; }
     var out= folder.resolve(Coordinator.outDir);
+    Fs.ensureDir(folder.resolve(LogFiles.runDir).resolve("logs"));
     replace(out.resolve(startFile), "\n");
     var start= Fs.lastModified(out.resolve(startFile));
     waitClockAfter(out, start);
