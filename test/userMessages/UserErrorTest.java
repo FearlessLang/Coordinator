@@ -45,7 +45,7 @@ _pkg/my.dir/a.fear
 iii
 X
 """);
-    var ex= assertThrows(UserError.class, () -> new Coordinator(){}.packages(project, "code"));
+    var ex= assertThrows(UserError.class, () -> new Coordinator(){}.checkPackages(project));
     utils.Err.strCmp("""
 Invalid path in this project folder.
 

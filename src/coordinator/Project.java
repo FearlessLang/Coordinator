@@ -93,7 +93,15 @@ final class Project{
     var directives= rankMap.getOrDefault(p.name(), Map.of()).entrySet().stream().map(e -> e.getKey()+" "+e.getValue().split(" ")[0]).sorted();
     return Join.of(lower, "", "\n", "")+"\n---\n"+Join.of(directives, "", "\n", "", "");
   }
-  MainsInfo mergedManifest(){ return MainsInfo.merge(packages().stream().flatMap(p -> optApi(p.name()).stream()).map(Api::manifest)); }
+  private static Api api(Path info){ return new LimitedJsonParser(OutputHelper.read(info).orElseThrow(), info).api(); }
+  private static List<Path> infoFiles(Path out){
+    if (!Fs.exists(out)){ return List.of(); }
+    try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> f.getFileName().toString().matches("_[a-z][a-z0-9_]*\\.info")).sorted().toList(); }
+  }
+  static MainsInfo manifest(Coordinator c, Path folder){
+    var infos= Stream.concat(Stream.of(c.baseCachePath().orElseThrow().resolve(file(base, "info"))), infoFiles(folder.resolve(Coordinator.outDir)).stream());
+    return MainsInfo.merge(infos.map(f -> api(f).manifest()));
+  }
   static List<Seen> visible(Path folder){
     var res= new ArrayList<Seen>();
     visible(folder, List.of(), res);
@@ -121,16 +129,18 @@ final class Project{
     if (!result.startsWith(accepted)){ return ProjectState.notAccepted; }
     return result.equals(accepted+kind) ? ProjectState.upToDate : ProjectState.kindChanged;
   }
-  boolean upToDate(Pkg p, List<Seen> seen){
-    var jar= Fs.lastModified(out.resolve(file(p.name(), "jar")));
-    if (jar < 0 || Fs.exists(out.resolve(file(p.name(), "unfinished"))) || !Fs.exists(out.resolve(file(p.name(), "info")))){ return false; }
-    return seen.stream().filter(s -> s.inPackage(p.name()) || (s.container() && !s.inAnyPackage())).noneMatch(s -> s.after(jar));
+  static boolean upToDate(Path out, String pkg, List<Seen> seen){
+    var jar= Fs.lastModified(out.resolve(file(pkg, "jar")));
+    if (jar < 0 || Fs.exists(out.resolve(file(pkg, "unfinished"))) || !Fs.exists(out.resolve(file(pkg, "info")))){ return false; }
+    return seen.stream().filter(s -> s.inPackage(pkg) || (s.container() && !s.inAnyPackage())).noneMatch(s -> s.after(jar));
   }
-  static Packages packages(Coordinator c, Path folder, String kind){
-    var project= of(c, folder, Since.anyTime);
+  static Packages packages(Path folder, String kind){
     var seen= visible(folder);
-    var byUpToDate= project.ownPackages.stream().collect(Collectors.partitioningBy(p -> project.upToDate(p, seen), Collectors.mapping(Pkg::name, Collectors.toList())));
-    return new Packages(state(folder, kind), byUpToDate.get(true).stream().sorted().toList(), byUpToDate.get(false).stream().sorted().toList());
+    var out= folder.resolve(Coordinator.outDir);
+    var folders= seen.stream().flatMap(s -> s.segments().stream()).filter(s -> packageFolder.matcher(s).matches()).map(s -> s.substring(1));
+    var compiled= infoFiles(out).stream().map(f -> f.getFileName().toString()).map(n -> n.substring(1, n.length()-".info".length()));
+    var byUpToDate= Stream.concat(folders, compiled).distinct().sorted().collect(Collectors.partitioningBy(p -> upToDate(out, p, seen)));
+    return new Packages(state(folder, kind), byUpToDate.get(true), byUpToDate.get(false));
   }
   private List<Path> otherFiles(){
     var kept= Stream.concat(Stream.of(startFile, resultFile),
@@ -150,15 +160,17 @@ final class Project{
     var start= Fs.lastModified(out.resolve(startFile));
     waitClockAfter(out, start);
     if (!noPathAfterStart(folder)){ throw Report.pathTimeInTheFuture(name(folder)); }
-    var project= of(c, folder, new Since(start, name(folder)));
-    if (kind.equals("code")){ project.compileCode(stdLibBase); }
+    var since= new Since(start, name(folder));
+    if (kind.equals("code")){ of(c, folder, since).compileCode(stdLibBase); }
+    else { c.sourceOracle(folder, since); }
     replace(out.resolve(resultFile), accepted+kind);
   }
   private void compileCode(Path stdLibBase){
     otherFiles().forEach(Fs::rmTree);
+    ownPackages.stream().filter(p -> Fs.exists(out.resolve(file(p.name(), "unfinished")))).forEach(p -> Fs.ofV(() -> Fs.deleteIfExists(out.resolve(file(p.name(), "jar")))));
     var stLib= RealSourceOracleWithZip.stdLib(stdLibBase);
     var seen= visible(folder);
-    for (var p : ownPackages){ if (!upToDate(p, seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stLib, stdLibBase); } }
+    for (var p : ownPackages){ if (!upToDate(out, p.name(), seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stLib, stdLibBase); } }
   }
   private OtherPackages other(Pkg p){
     var lower= lowerPackages(p);
@@ -187,12 +199,10 @@ final class Project{
     Fs.ofV(() -> Fs.delete(unfinished));
   }
   /// Gives an extension to each unchosen claim of the info files of the project: an extension that is not in taken, and that no other claim gets.
-  static void chooseExtensions(Coordinator c, Path folder, Set<String> taken){
-    var project= of(c, folder, Since.anyTime);
+  static void chooseExtensions(Path folder, Set<String> taken){
     var used= new HashSet<>(taken);
-    for (var p : project.ownPackages){
-      var info= project.out.resolve(file(p.name(), "info"));
-      var manifest= project.optApi(p.name()).orElseThrow().manifest();
+    for (var info : infoFiles(folder.resolve(Coordinator.outDir))){
+      var manifest= api(info).manifest();
       var chosen= manifest.withExtensions((main, shortcut, claim) -> claim.extension().isEmpty() ? free(name(folder), main, shortcut, claim, used) : claim.extension());
       if (!chosen.equals(manifest)){ replace(info, OutputHelper.withManifest(OutputHelper.read(info).orElseThrow(), chosen)); }
     }

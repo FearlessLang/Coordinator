@@ -91,13 +91,14 @@ public interface Coordinator{
   enum ProjectState{ upToDate, notCompiled, changed, compileNotEnded, notAccepted, kindChanged }
   /// The packages with files in the project, each up to date or out of date.
   record Packages(ProjectState state, List<String> upToDate, List<String> outOfDate){}
-  default ProjectState state(Path folder, String kind){ return Project.state(folder, kind); }
-  default Packages packages(Path folder, String kind){ return guarded(folder, () -> Project.packages(this, folder, kind)); }
+  default ProjectState state(Path folder, String kind){ return guarded(folder, () -> Project.state(folder, kind)); }
+  default void checkPackages(Path folder){ guarded(folder, () -> Project.of(this, folder, Since.anyTime)); }
+  default Packages packages(Path folder, String kind){ return guarded(folder, () -> Project.packages(folder, kind)); }
   /// Project$compile of the design FearlessProject: a UserError says why the project is not accepted.
   default void compile(Path folder, Path stdLibBase, String kind){ guarded(folder, () -> { Project.compile(this, folder, stdLibBase, kind); return 0; }); }
-  default void chooseExtensions(Path folder, Set<String> taken){ guarded(folder, () -> { Project.chooseExtensions(this, folder, taken); return 0; }); }
+  default void chooseExtensions(Path folder, Set<String> taken){ guarded(folder, () -> { Project.chooseExtensions(folder, taken); return 0; }); }
   /// The mains, the attenuators and the data types of the info file of base and of the info files of the project.
-  default MainsInfo manifest(Path folder){ return guarded(folder, () -> Project.of(this, folder, Since.anyTime).mergedManifest()); }
+  default MainsInfo manifest(Path folder){ return guarded(folder, () -> Project.manifest(this, folder)); }
   static Stream<MainsInfo.Claim> claims(MainsInfo manifest){ return manifest.mains().values().stream().flatMap(m -> Stream.concat(m.shortcuts().stream(), m.openWiths().stream())); }
   /// The names of the shortcut files of the chosen "Shortcut" claims.
   static List<String> shortcutNames(MainsInfo manifest){

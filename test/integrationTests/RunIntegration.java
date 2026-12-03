@@ -2059,8 +2059,10 @@ void main(String[] args) throws Exception{
   @Test void testManagerMessages(@TempDir Path tmp){
     var launcher= fakeMessage(tmp, """
   if (args[1].equals("Forget Name(nope)")){ out.print("\\0Refused\\n\\0The manager refuses to forget nope."); return; }
+  if (args[1].equals("Forget Name(silent)")){ System.err.print("The Fearless manager is not reachable.\\n"); System.exit(1); }
+  if (args[1].equals("Follow Name(ended)")){ out.print("\\0Applied\\n\\0\\0Terminated\\n\\0"); return; }
   if (verb.equals("Terminate") && args[1].endsWith(")")){ return; }
-  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0"); Thread.sleep(60000); return; }
+  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); Thread.sleep(60000); return; }
   if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
   var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo", "Extensions", "Openers").contains(verb);
   out.print("\\0Applied\\n\\0"+(info ? "\\""+verb+"\\"" : ""));
@@ -2073,7 +2075,7 @@ Register %1$s
 EditMetadata %1$s
 Forget %1$s
 Terminate %1$s
-EditMetadata null
+EditMetadata ["a \\"quoted\\" word"]
 Metadata
 Names
 Kind Name(hello) idle
@@ -2094,7 +2096,9 @@ Openers %1$s
 RefreshCache
 Follow Name(hello)
 Changes
+Follow Name(ended)
 Forget Name(nope)
+Forget Name(silent)
 Terminate Name(hello)
 """.formatted(base16), Fs.readUtf8(tmp.resolve("log.txt")).replace("\r\n", "\n"));
   }
@@ -5595,9 +5599,10 @@ A:Main{s->base.Debug#(`b`)}
   @Test void aProjectThatIsNotWellShapedIsRefusedWithItsProblem(@TempDir Path tmp){
     var root= helloProject(tmp);
     Fs.writeUtf8(root.resolve("top.fear"), "");
-    var problem= assertThrows(UserError.class, () -> coordinator(root).packages(root, "code")).getMessage();
+    var problem= assertThrows(UserError.class, () -> coordinator(root).checkPackages(root)).getMessage();
     utils.Err.strCmp("[###]top.fear[###]", problem);
     assertEquals(problem, compileWith(coordinator(root), root).orElseThrow().getMessage());
+    assertEquals(List.of("p"), coordinator(root).packages(root, "code").outOfDate());
   }
   @Test void aCorruptedInfoFileFoundByACompileIsTheErrorOfTheCompile(@TempDir Path tmp){
     var root= helloProject(tmp);

@@ -37,15 +37,6 @@ If this keeps happening, report the problem.
     "Fearless has been started without using its launcher.",
     "Do not start fearless directly from the Jars."
   );}
-  public static UserError desktopUnsupported(){ return die(
-    "Program fearlessw was started in headless mode.",
-    "fearlessw requires GUI capabilities.",
-    "Use fearless (without 'w') to work with a console instead."
-  );}
-  public static UserError badLaunchArg(String s, boolean hasConsole){ return die(
-    (hasConsole ? "The OS provided" : "fearless received")+" a broken path for the input file.",
-    "Value: "+s
-  );}
   //-- the operating system does not provide a service we need
   public static UserError unsupportedOperatingSystem(){
     return new UserError("""
@@ -81,63 +72,5 @@ This copy of Fearless should already have this file:
         path(apiJson.toString()),
         freshCopyThenReport()
       ));
-  }
-  public static UserError associationsAmbiguous(String reported){
-    return new UserError("""
-Fearless cannot tell which of your Fearless installs should open Fearless
-projects: more than one is registered with your system at once.
-
-Fearless stopped before touching anything: your system is exactly as it
-was.
-
-What is registered:
-%s""".formatted(reported));
-  }
-  private static String held(Map<String,String> held, Function<String,String> claimedBy){
-    return Join.of(held.entrySet().stream().map(e -> "  "+UserError.disp(e.getKey())+claimedBy.apply(e.getKey())+" is opened with "+UserError.disp(e.getValue())), "", "\n", "");
-  }
-  public static String associationQuestion(Map<String,String> held, Function<String,String> claimedBy, String no){
-    return """
-The desktop opens the files with the extensions listed below with other programs.
-Fearless needs the desktop to open those files with Fearless:
-%s
-Let the desktop open the files with these extensions with Fearless?
-Answering No %s.""".formatted(held(held, claimedBy), no);
-  }
-  public static UserError associationNotOurs(Map<String,String> held, Function<String,String> claimedBy){
-    return new UserError("""
-Fearless needs the desktop to open the files with the extensions listed below with Fearless.
-The desktop opens those files with other programs:
-%s""".formatted(held(held, claimedBy)));
-  }
-  public static UserError associationNotTaken(Map<String,String> blocked, Function<String,String> claimedBy){
-    var listed= Join.of(blocked.entrySet().stream().map(e -> "  "+UserError.disp(e.getKey())+claimedBy.apply(e.getKey())+" needs a change of\n    "+e.getValue().replace("\n", "\n    ")), "", "\n", "");
-    return new UserError("""
-Fearless needs the desktop to open the files with the extensions listed below with Fearless.
-The desktop does not let Fearless change the program opening those files:
-%s""".formatted(listed));
-  }
-  public static UserError associationNotWritable(String reported){
-    return new UserError("""
-Fearless cannot become the program that opens Fearless projects and the
-other kinds of file it registers.
-
-What Fearless would need to write, or remove, is not yours to change.
-
-What stood in the way:
-%s""".formatted(reported));
-  }
-  public static UserError associationLeftHalfDone(String reported){
-    return new UserError("""
-Fearless could not finish changing which programs open the kinds of file
-it registers.
-
-A step failed, and the steps before it may have changed your system:
-which program opens Fearless projects, and the other kinds of file
-Fearless registers, may now be wrong. The next start of Fearless does
-these changes again.
-
-What failed:
-%s""".formatted(reported));
   }
 }
