@@ -3113,7 +3113,8 @@ A:Main{s->base.Debug#(`hi`)}
 """);
     utils.Err.strCmp("hi\n", main(root, List.of()));
     Fs.delete(root.resolve(Coordinator.outDir).resolve("_p.jar"));
-    assertFalse(compiled(root));
+    assertEquals(List.of("p"), coordinator(root).packages(root, "code").outOfDate());
+    touch(root.resolve("_p", "_rank_app999.fear"));
     utils.Err.strCmp("hi\n", main(root, List.of()));
   }
   @Test void inheritedClaimsAreListedOnce(@TempDir Path tmp) throws Exception{
@@ -5656,7 +5657,7 @@ Foo:Main, OpenWith[IconsFoo], Shortcut[IconsFoo], Shortcut[base.IconsConflict,`f
 Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 """);
     var c= coordinator(root);
-    compile(c, root);
+    c.compile(root, stLib, "code");
     var taken= java.util.stream.IntStream.range(0, 1000).mapToObj(i -> "ffile%03d".formatted(i)).collect(Collectors.toSet());
     var error= assertThrows(UserError.class, () -> c.chooseExtensions(root, taken));
     utils.Err.strCmp("No free extension is left for [###] of main [###]:\nall the 1000 extensions \"ffile000\" to \"ffile999\" are used by the projects of this manager.[###]", error.getMessage());
