@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.opentest4j.AssertionFailedError;
 
-import mainCoordinator.Main;
+import coordinator.Coordinator;
 import metaParser.PrettyFileName;
 import resources.ResolveResource;
 import testHelperFs.FsDsl;
@@ -45,7 +45,7 @@ _pkg/my.dir/a.fear
 iii
 X
 """);
-    var ex= assertThrows(UserError.class, () -> Main.run(project, ResolveResource.stLibPath, ResolveResource.stLibRTPath));
+    var ex= assertThrows(UserError.class, () -> new Coordinator(){}.packages(project, "code"));
     utils.Err.strCmp("""
 Invalid path in this project folder.
 

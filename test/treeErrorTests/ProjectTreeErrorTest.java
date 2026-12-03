@@ -36,7 +36,8 @@ final class ProjectTreeErrorTest{
     var c= new Coordinator(){
       @Override public SourceOracle sourceOracle(Path path, Since since){ return oracle; }
     };
-    if (c.check(fakeRoot) instanceof Coordinator.State.Invalid(var problem)){ return problem; }
+    try{ c.packages(fakeRoot, "code"); }
+    catch (userMessages.UserError e){ return e.getMessage(); }
     return fail("Expected an error, but the project was accepted");
   }
   static void runErr(String expected, String... pathThenContent){

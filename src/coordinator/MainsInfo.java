@@ -35,6 +35,11 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   MainsInfo withExtensions(Choose f){
     return new MainsInfo(mains.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> chosen(e.getKey(), e.getValue(), f))), attenuators, dataRead, dataEdit);
   }
+  /// This MainsInfo, where each unchosen claim has the extension of its matching claim of old.
+  MainsInfo carryChosen(MainsInfo old){
+    return withExtensions((main, shortcut, claim) -> utils.OneOr.opt("matching claim of "+main, Stream.ofNullable(old.mains().get(main))
+      .flatMap(m -> (shortcut ? m.shortcuts() : m.openWiths()).stream()).filter(c -> c.named().isEmpty() && c.icon().equals(claim.icon())).map(Claim::extension)).orElse(""));
+  }
   private static Main chosen(String main, Main m, Choose f){ return new Main(chosen(main, m.shortcuts(), true, f), chosen(main, m.openWiths(), false, f), m.icons()); }
   private static List<Claim> chosen(String main, List<Claim> cs, boolean shortcut, Choose f){
     return cs.stream().map(c -> new Claim(c.icon(), c.diskPath(), c.zipSteps(), c.zipEntry(), c.named(), c.named().isEmpty() ? f.extension(main, shortcut, c) : c.named())).toList();

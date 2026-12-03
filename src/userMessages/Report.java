@@ -626,6 +626,7 @@ File:
     var lit= n.pkgName().equals("base") && LiteralDeclarations.isPrimitiveLiteral(n.simpleName());
     return r.rc().toStrSpace()+(lit ? n.simpleName() : repr(r.c()));
   }
+  public static UserError pathTimeInTheFuture(String projectName){ return new UserError("A folder or a file of a package inside the project "+disp(projectName)+" has a modification time in the future."); }
   public static UserError filesUpdated(String projectName){ return new UserError("Some files inside the project "+disp(projectName)+" were updated while the project was compiling."); }
   public static UserError noFreeExtension(String main, boolean shortcut, String icon){
     var prefix= shortcut ? "fapp" : "ffile";
