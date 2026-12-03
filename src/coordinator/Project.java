@@ -1,35 +1,39 @@
 package coordinator;
 
-import java.io.UncheckedIOException;
+import fileSupport.LogFiles;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import java.util.ArrayList;
 
 import javax.imageio.ImageIO;
 
-import coordinator.Coordinator.State;
-import coordinator.Coordinator.TakeFreeExtension;
+import coordinator.Coordinator.Packages;
+import coordinator.Coordinator.ProjectState;
 import core.E.Literal;
 import core.OtherPackages;
 import core.TName;
-import fileAssociations.Ico;
 import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
+import realSourceOracle.ZipEntry;
 import realSourceOracle.ZipLocator;
 import tools.Fs;
 import tools.SourceOracle;
@@ -37,116 +41,142 @@ import tools.SourceOracle.Ref;
 import userMessages.Report;
 import userMessages.UserError;
 import utils.Join;
-import utils.OneOr;
 
-/// The Project of CoordinatorDesign: the files of a project folder at one moment, and what
+/// The Project of the design FearlessProject: the files of a project folder at one moment, and what
 /// the Coordinator keeps of them in `.fearless_out`.
 final class Project{
-  static final String errorFile= "error.txt";
-  static final String unfinishedFile= "unfinished.txt";
   static final String startFile= "compile_start.txt";
-  static final String iconsDir= "icons";
+  static final String resultFile= "last_compile_result.txt";
+  static final String accepted= "Accepted ";
   static final String base= "base";
+  private static final Pattern packageFolder= Pattern.compile("_[a-z][a-z0-9_]*");
   record Pkg(String name, int rank, List<Ref> files){}
   record Api(Map<TName,Literal> types, String inputsSnapshot, MainsInfo manifest){}
+  /// One visible path of the project folder: a container is a folder or a zip file.
+  record Seen(Path path, List<String> segments, boolean container){
+    boolean inPackage(String pkg){ return segments.contains("_"+pkg); }
+    boolean inAnyPackage(){ return segments.stream().anyMatch(s -> packageFolder.matcher(s).matches()); }
+    boolean checked(){ return container || inAnyPackage(); }
+    boolean after(long time){ return Fs.lastModified(path) > time; }
+  }
   final Coordinator c;
   final Path folder;
   final Path out;
   final SourceOracle o;
-  final Optional<UserError> problem;
   final List<Pkg> ownPackages;
   final Map<String,Map<String,String>> rankMap;
   final Map<String,Ref> rankFiles;
-  private Project(Coordinator c, Path folder, SourceOracle o, Optional<UserError> problem, List<Pkg> ownPackages, Map<String,Map<String,String>> rankMap, Map<String,Ref> rankFiles){
-    this.c= c; this.folder= folder; out= folder.resolve(Coordinator.outDir); this.o= o; this.problem= problem;
+  private Project(Coordinator c, Path folder, SourceOracle o, List<Pkg> ownPackages, Map<String,Map<String,String>> rankMap, Map<String,Ref> rankFiles){
+    this.c= c; this.folder= folder; out= folder.resolve(Coordinator.outDir); this.o= o;
     this.ownPackages= ownPackages; this.rankMap= rankMap; this.rankFiles= rankFiles;
   }
   static Project of(Coordinator c, Path folder, Since since){
-    try{
-      var o= c.sourceOracle(folder, since);
-      var map= Helper.pkgMap(o);
-      var ranks= map.values().stream().map(Helper::okPkgContent).toList();
-      var rankMap= Helper.rankMap(o, ranks);
-      var own= ranks.stream().map(r -> new Pkg(Helper.pkgName(r), Helper.rankNumber(r), map.get(Helper.pkgName(r))))
-        .sorted(Comparator.comparingInt(Pkg::rank).thenComparing(Pkg::name)).toList();
-      var rankFiles= ranks.stream().collect(Collectors.toUnmodifiableMap(Helper::pkgName, r -> r));
-      return new Project(c, folder, o, Optional.empty(), own, rankMap, rankFiles);
-    }
-    catch (UserError e){ return new Project(c, folder, null, Optional.of(e), List.of(), Map.of(), Map.of()); }
+    var o= c.sourceOracle(folder, since);
+    var map= Helper.pkgMap(o);
+    var ranks= map.values().stream().map(Helper::okPkgContent).toList();
+    var rankMap= Helper.rankMap(o, ranks);
+    var own= ranks.stream().map(r -> new Pkg(Helper.pkgName(r), Helper.rankNumber(r), map.get(Helper.pkgName(r))))
+      .sorted(Comparator.comparingInt(Pkg::rank).thenComparing(Pkg::name)).toList();
+    var rankFiles= ranks.stream().collect(Collectors.toUnmodifiableMap(Helper::pkgName, r -> r));
+    return new Project(c, folder, o, own, rankMap, rankFiles);
   }
+  static String file(String pkg, String extension){ return "_"+pkg+"."+extension; }
+  static String name(Path folder){ return folder.getFileName().toString(); }
   List<Pkg> packages(){ return Stream.concat(Stream.of(new Pkg(base, 0, List.of())), ownPackages.stream()).toList(); }
   Path outFolder(String pkg){ return pkg.equals(base) ? c.baseCachePath().orElseThrow() : out; }
-  Optional<Api> optApi(String pkg){
-    var json= outFolder(pkg).resolve("_"+pkg+".json");
-    return OutputHelper.read(json).map(s -> new LimitedJsonParser(s, json).api());
-  }
-  Optional<Long> optJarTime(String pkg){
-    var t= Fs.lastModified(outFolder(pkg).resolve("_"+pkg+".jar"));
-    return t < 0 ? Optional.empty() : Optional.of(t);
-  }
-  List<Pkg> lowerPackages(Pkg p){
-    return packages().stream().filter(q -> q.rank() < p.rank()).toList();
-  }
-  String inputsSnapshot(Pkg p){
-    var paths= p.files().stream().map(Ref::fearPath).sorted();
-    var lower= lowerPackages(p).stream().map(q -> q.name()+" "+optJarTime(q.name()).orElseThrow()).sorted();
+  Optional<Api> optApi(String pkg){ return api(outFolder(pkg).resolve(file(pkg, "info"))); }
+  List<Pkg> lowerPackages(Pkg p){ return packages().stream().filter(q -> q.rank() < p.rank()).toList(); }
+  /// What an info file records of the maps of its package: the packages of lower rank and the map directives.
+  String maps(Pkg p){
+    var lower= lowerPackages(p).stream().map(Pkg::name).sorted();
     var directives= rankMap.getOrDefault(p.name(), Map.of()).entrySet().stream().map(e -> e.getKey()+" "+e.getValue().split(" ")[0]).sorted();
-    return Join.of(paths, "", "\n", "")+"\n---\n"+Join.of(lower, "", "\n", "")+"\n---\n"+Join.of(directives, "", "\n", "", "");
+    return Join.of(lower, "", "\n", "")+"\n---\n"+Join.of(directives, "", "\n", "", "");
   }
-  static long newestFileTime(Pkg p){ return p.files().stream().mapToLong(Ref::lastModified).max().getAsLong(); }
-  boolean upToDate(Pkg p, long start){
-    var api= optApi(p.name());
-    if (api.isEmpty() || optJarTime(p.name()).isEmpty()){ return false; }
-    return api.get().inputsSnapshot().equals(inputsSnapshot(p)) && start >= newestFileTime(p);
+  private static Optional<Api> api(Path info){ return OutputHelper.read(info).map(s -> new LimitedJsonParser(s, info).api()); }
+  private static List<Path> infoFiles(Path out){
+    if (!Fs.exists(out)){ return List.of(); }
+    try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> f.getFileName().toString().matches("_[a-z][a-z0-9_]*\\.info")).sorted().toList(); }
   }
-  boolean unfinished(){ return Fs.exists(out.resolve(unfinishedFile)); }
-  List<Path> otherFiles(){
-    if (!Fs.isDirectory(out)){ return List.of(); }
-    var kept= Stream.concat(Stream.of(errorFile, unfinishedFile, startFile, iconsDir),
-      ownPackages.stream().flatMap(p -> Stream.of(".json", ".jar", ".html", ".txt").map(x -> "_"+p.name()+x))).toList();
-    try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> !f.getFileName().toString().startsWith(".") && !kept.contains(f.getFileName().toString())).sorted().toList(); }
+  static MainsInfo manifest(Coordinator c, Path folder){
+    var infos= Stream.concat(Stream.of(c.baseCachePath().orElseThrow().resolve(file(base, "info"))), infoFiles(folder.resolve(Coordinator.outDir)).stream());
+    return MainsInfo.merge(infos.map(f -> api(f).orElseThrow().manifest()));
   }
-  MainsInfo mergedManifest(){ return MainsInfo.merge(packages().stream().map(p -> optApi(p.name()).orElseThrow().manifest())); }
-  State check(){
-    if (problem.isPresent()){ return new State.Invalid(problem.get().getMessage()); }
-    if (unfinished()){ return new State.OutOfDate(); }
-    if (!otherFiles().isEmpty()){ return new State.OutOfDate(); }
-    if (ownPackages.stream().anyMatch(p -> !upToDate(p, Fs.lastModified(out.resolve(startFile))))){ return new State.OutOfDate(); }
-    return new State.Compiled(mergedManifest(), packages().stream().map(Pkg::name).toList());
+  static List<Seen> visible(Path folder){
+    var res= new ArrayList<Seen>();
+    visible(folder, List.of(), res);
+    return res;
   }
-  static Optional<UserError> compile(Coordinator c, Path folder, Path stdLibBase, String projectName, TakeFreeExtension take){
+  /// A link is no visible path: the compile, not the list of the packages, gives the error of that link.
+  private static void visible(Path p, List<String> segments, ArrayList<Seen> res){
+    var directory= Fs.isDirectory(p);
+    res.add(new Seen(p, segments, directory || p.getFileName().toString().endsWith(".zip")));
+    if (!directory){ return; }
+    try (var s= Fs.of(() -> Files.list(p))){
+      s.filter(f -> !f.getFileName().toString().startsWith(".") && !Fs.isLink(f)).sorted().toList()
+        .forEach(f -> visible(f, Stream.concat(segments.stream(), Stream.of(f.getFileName().toString())).toList(), res));
+    }
+  }
+  static long time(Path folder, String name){ return Fs.lastModified(folder.resolve(Coordinator.outDir).resolve(name)); }
+  static boolean noPathAfterStart(Path folder){
+    var start= time(folder, startFile);
+    return visible(folder).stream().filter(Seen::checked).noneMatch(s -> s.after(start));
+  }
+  static ProjectState state(Path folder, String kind){
+    if (time(folder, startFile) < 0){ return ProjectState.notCompiled; }
+    if (!noPathAfterStart(folder)){ return ProjectState.changed; }
+    if (time(folder, resultFile) <= time(folder, startFile)){ return ProjectState.compileNotEnded; }
+    var result= OutputHelper.read(folder.resolve(Coordinator.outDir).resolve(resultFile)).orElseThrow();
+    if (!result.startsWith(accepted)){ return ProjectState.notAccepted; }
+    return result.equals(accepted+kind) ? ProjectState.upToDate : ProjectState.kindChanged;
+  }
+  static boolean upToDate(Path out, String pkg, List<Seen> seen){
+    var jar= Fs.lastModified(out.resolve(file(pkg, "jar")));
+    if (jar < 0 || Fs.exists(out.resolve(file(pkg, "unfinished"))) || !Fs.exists(out.resolve(file(pkg, "info")))){ return false; }
+    return seen.stream().filter(s -> s.inPackage(pkg) || (s.container() && !s.inAnyPackage())).noneMatch(s -> s.after(jar));
+  }
+  /// A zip file that the compile refuses holds no file of the project: the compile, not the list of the packages, gives the error of that zip file.
+  private static Stream<String> fearPaths(Path folder, Seen s){
+    if (Fs.isDirectory(s.path())){ return Stream.of(); }
+    if (!s.container()){ return Stream.of(Join.of(s.segments(), "", "/", "")); }
+    try{ return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().map(ZipEntry::fearPath); }
+    catch (UserError _){ return Stream.of(); }
+  }
+  static Packages packages(Path folder, String kind){
+    var seen= visible(folder);
     var out= folder.resolve(Coordinator.outDir);
-    var unfinished= out.resolve(unfinishedFile);
-    var cached= Fs.exists(out);
-    if (Fs.exists(unfinished)){
-      try (var s= Fs.of(() -> Fs.list(out))){ s.filter(f -> f.getFileName().toString().endsWith(".jar")).toList().forEach(Fs::rmTree); }
-    }
-    var previous= Fs.lastModified(out.resolve(startFile));
-    Fs.writeUtf8(unfinished, "");
-    Fs.writeUtf8(out.resolve(startFile), "");
-    var since= Fs.lastModified(out.resolve(startFile));
-    var probe= out.resolve(UUID.randomUUID()+".tmp");
-    Fs.writeUtf8(probe, "", since);
-    Fs.ofV(() -> Fs.delete(probe));
-    var project= of(c, folder, new Since(since, projectName));
-    if (project.problem.isPresent()){ return project.fail(project.problem.get()); }
-    project.otherFiles().forEach(Fs::rmTree);
-    var stLib= RealSourceOracleWithZip.stdLib(stdLibBase);
-    Optional<UserError> error= Optional.empty();
-    try{ for (var p : project.ownPackages){ if (!project.upToDate(p, previous)){ project.compilePackage(p, stLib, stdLibBase, projectName, take); } } }
-    catch (UserError e){ error = Optional.of(e); }
-    catch (UncheckedIOException e){ throw e; }
-    catch (RuntimeException|AssertionError e){
-      if (!cached){ throw e; }
-      error = Optional.of(UserError.cacheCorruptedOrCrash(e));
-    }
-    if (error.isPresent()){ return project.fail(error.get()); }
-    Fs.ofV(() -> Fs.deleteIfExists(out.resolve(errorFile)));
-    return Optional.empty();
+    var folders= seen.stream().flatMap(s -> fearPaths(folder, s)).flatMap(p -> Stream.of(p.substring(0, p.lastIndexOf('/')+1).split("/")));
+    var names= folders.filter(s -> packageFolder.matcher(s).matches()).map(s -> s.substring(1));
+    var byUpToDate= names.distinct().sorted().collect(Collectors.partitioningBy(p -> upToDate(out, p, seen)));
+    return new Packages(state(folder, kind), byUpToDate.get(true), byUpToDate.get(false));
   }
-  private Optional<UserError> fail(UserError e){
-    writeError(folder, e.getMessage());
-    return Optional.of(e);
+  private List<Path> otherFiles(){
+    var kept= Stream.concat(Stream.of(startFile, resultFile),
+      ownPackages.stream().flatMap(p -> Stream.of("info", "jar", "html", "txt", "unfinished").map(x -> file(p.name(), x)))).toList();
+    try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> !kept.contains(f.getFileName().toString())).sorted().toList(); }
+  }
+  private static void waitClockAfter(Path out, long time){
+    var probe= out.resolve(UUID.randomUUID()+".tmp");
+    Fs.writeUtf8(probe, "", time);
+    Fs.ofV(() -> Fs.delete(probe));
+  }
+  static void compile(Coordinator c, Path folder, Path stdLibBase, String kind){
+    if (state(folder, kind) == ProjectState.upToDate){ return; }
+    var out= folder.resolve(Coordinator.outDir);
+    Fs.ensureDir(folder.resolve(LogFiles.runDir).resolve("logs"));
+    replace(out.resolve(startFile), "\n");
+    var start= Fs.lastModified(out.resolve(startFile));
+    waitClockAfter(out, start);
+    if (!noPathAfterStart(folder)){ throw Report.pathTimeInTheFuture(name(folder)); }
+    var since= new Since(start, name(folder));
+    if (kind.equals("code")){ of(c, folder, since).compileCode(stdLibBase); }
+    else { c.sourceOracle(folder, since); }
+    replace(out.resolve(resultFile), accepted+kind);
+  }
+  private void compileCode(Path stdLibBase){
+    otherFiles().forEach(Fs::rmTree);
+    var stLib= RealSourceOracleWithZip.stdLib(stdLibBase);
+    var seen= visible(folder);
+    for (var p : ownPackages){ if (!upToDate(out, p.name(), seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stLib, stdLibBase); } }
   }
   private OtherPackages other(Pkg p){
     var lower= lowerPackages(p);
@@ -154,7 +184,11 @@ final class Project{
     for (var q : lower){ if (!q.name().equals(base)){ res = res.mergeWith(optApi(q.name()).orElseThrow().types(), 0); } }
     return res;
   }
-  private void compilePackage(Pkg p, SourceOracle stLib, Path stdLibBase, String projectName, TakeFreeExtension take){
+  private void compilePackage(Pkg p, SourceOracle stLib, Path stdLibBase){
+    var unfinished= out.resolve(file(p.name(), "unfinished"));
+    replace(unfinished, "\n");
+    var previous= optApi(p.name()).map(Api::manifest);
+    Stream.concat(Stream.of(p), ownPackages.stream().filter(q -> q.rank() > p.rank())).forEach(q -> Fs.ofV(() -> Fs.deleteIfExists(out.resolve(file(q.name(), "jar")))));
     var other= other(p);
     var vres= other.virtualizationMap().getOrDefault(p.name(), Map.of());
     var rich= SourceOracleWithAutoload.of(o, "_"+p.name(), c.names(p.name(), p.files(), o, other, vres));
@@ -162,56 +196,49 @@ final class Project{
     var writes= new ArrayList<Runnable>();
     var core= c.frontend(p.name(), rich.sources(p.files()), rich.oracle(), other, vres, capabilities, writes::add);
     var manifest= MainsInfo.of(core, o, stLib);
-    writeIcons(manifest, stdLibBase, projectName);
-    var chosen= manifest.withExtensions((main, kind, claim) -> autoselect(p, manifest, projectName, main, kind, claim, take));
-    replace(out.resolve("_"+p.name()+".json"), OutputHelper.apiJson(core, inputsSnapshot(p), chosen));
+    manifest.mains().forEach((main, m) -> m.icons().forEach(icon -> checkIcon(main, m, icon, stdLibBase)));
+    replace(out.resolve(file(p.name(), "info")), OutputHelper.apiJson(core, maps(p), previous.map(manifest::carryChosen).orElse(manifest)));
     writes.forEach(Runnable::run);
     c.backend(p.name(), core, rich.oracle(), other, capabilities);
+    waitClockAfter(out, Fs.lastModified(out.resolve(file(p.name(), "jar"))));
+    if (!noPathAfterStart(folder)){ throw Report.filesUpdated(name(folder)); }
+    Fs.ofV(() -> Fs.delete(unfinished));
   }
-  private String autoselect(Pkg p, MainsInfo manifest, String projectName, String main, boolean shortcut, MainsInfo.Claim claim, TakeFreeExtension take){
-    var named= Stream.concat(Stream.of(manifest), lowerPackages(p).stream().map(q -> optApi(q.name()).orElseThrow().manifest()))
-      .flatMap(m -> m.mains().values().stream()).flatMap(m -> Stream.concat(m.shortcuts().stream(), m.openWiths().stream()))
-      .map(MainsInfo.Claim::named).filter(n -> !n.isEmpty()).toList();
-    var previous= OneOr.opt("previous extension of "+main, optApi(p.name()).stream()
-      .flatMap(a -> Stream.ofNullable(a.manifest().mains().get(main)))
-      .flatMap(m -> (shortcut ? m.shortcuts() : m.openWiths()).stream())
-      .filter(c -> c.named().isEmpty() && c.icon().equals(claim.icon()))
-      .map(MainsInfo.Claim::extension)
-      .filter(e -> !named.contains(e)));
-    if (previous.isPresent()){ return previous.get(); }
+  /// Gives an extension to each unchosen claim of the info files of the project: an extension that is not in taken, and that no other claim gets.
+  static void chooseExtensions(Path folder, Set<String> taken){
+    var used= new HashSet<>(taken);
+    for (var info : infoFiles(folder.resolve(Coordinator.outDir))){
+      var manifest= api(info).orElseThrow().manifest();
+      var chosen= manifest.withExtensions((main, shortcut, claim) -> claim.extension().isEmpty() ? free(name(folder), main, shortcut, claim, used) : claim.extension());
+      if (!chosen.equals(manifest)){ replace(info, OutputHelper.withManifest(OutputHelper.read(info).orElseThrow(), chosen)); }
+    }
+  }
+  private static String free(String projectName, String main, boolean shortcut, MainsInfo.Claim claim, Set<String> used){
     var prefix= shortcut ? "fapp" : "ffile";
     var firstNumber= Math.floorMod((projectName+"::"+main+"::"+claim.icon()).hashCode(), 1000);
-    var candidates= IntStream.range(0, 1000).mapToObj(i -> prefix+String.format(Locale.ROOT, "%03d", (firstNumber+i)%1000)).filter(e -> !named.contains(e)).toList();
-    return take.take(candidates).orElseThrow(() -> Report.noFreeExtension(main, shortcut, claim.icon()));
+    return IntStream.range(0, 1000).mapToObj(i -> prefix+String.format(Locale.ROOT, "%03d", (firstNumber+i)%1000)).filter(used::add).findFirst()
+      .orElseThrow(() -> Report.noFreeExtension(main, shortcut, claim.icon()));
   }
   private static final byte[] pngHead= {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
-  private void writeIcons(MainsInfo manifest, Path stdLibBase, String projectName){
-    manifest.mains().forEach((main, m) -> m.icons().forEach(icon -> writeIcon(main, m, icon, stdLibBase, projectName)));
-  }
   /// the error of a refused icon names the kind and the claim of the icon as the source writes the claim
   private static UserError refused(String main, MainsInfo.Main m, MainsInfo.Claim icon, String problem){
     var shortcut= m.shortcuts().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Report.iconRefused(main, "Shortcut", c, problem));
     var openWith= m.openWiths().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Report.iconRefused(main, "OpenWith", c, problem));
     return shortcut.or(() -> openWith).orElseThrow();
   }
-  private void writeIcon(String main, MainsInfo.Main m, MainsInfo.Claim icon, Path stdLibBase, String projectName){
+  static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon, Since since){
     var inProject= !icon.icon().startsWith(base+".");
     var file= (inProject ? folder : stdLibBase).resolve(icon.diskPath());
     var steps= icon.zipSteps().isEmpty() ? List.<String>of() : List.of(icon.zipSteps().split(";"));
-    var since= inProject ? new Since(Fs.lastModified(out.resolve(startFile)), projectName) : Since.anyTime;
-    var bytes= since.read(file, () -> icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry()));
+    return (inProject ? since : Since.anyTime).read(file, () -> icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry()));
+  }
+  private void checkIcon(String main, MainsInfo.Main m, MainsInfo.Claim icon, Path stdLibBase){
+    var bytes= iconBytes(folder, stdLibBase, icon, new Since(time(folder, startFile), name(folder)));
     if (bytes.length < 24 || !Arrays.equals(bytes, 0, 16, pngHead, 0, 16)){ throw refused(main, m, icon, "is not a PNG image"); }
     var w= ByteBuffer.wrap(bytes).getInt(16);
     var h= ByteBuffer.wrap(bytes).getInt(20);
     if (w != h || w < 64 || w > 1024){ throw refused(main, m, icon, "is "+w+"x"+h+" pixels"); }
     if (!decodes(bytes)){ throw refused(main, m, icon, "is not a PNG image"); }
-    var files= Coordinator.iconFiles(folder, icon);
-    replace(files.getFirst(), bytes);
-    if (files.size() > 1){
-      var tmp= files.get(1).resolveSibling(UUID.randomUUID()+".tmp");
-      Ico.fromPng(files.getFirst(), tmp);
-      Fs.ofV(() -> Fs.move(tmp, files.get(1), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
-    }
   }
   private static boolean decodes(byte[] bytes){
     try{ return ImageIO.read(new ByteArrayInputStream(bytes)) != null; }
@@ -224,5 +251,4 @@ final class Project{
     Fs.ofV(() -> Fs.write(tmp, bytes));
     Fs.ofV(() -> Fs.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
   }
-  static void writeError(Path folder, String error){ replace(folder.resolve(Coordinator.outDir).resolve(errorFile), error); }
 }

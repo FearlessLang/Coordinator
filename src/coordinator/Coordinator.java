@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -86,59 +87,29 @@ public interface Coordinator{
   }
   static boolean zipped(List<Ref> files){ return OneOr.of("One rank file per package", files.stream().filter(Helper::hasReservedRankPrefix)) instanceof ZipEntry; }
   default SourceOracle sourceOracle(Path path, Since since){ return new RealSourceOracleWithZip(path, since); }
-  /// What Coordinator.check gives (see CoordinatorDesign).
-  sealed interface State{
-    record Invalid(String problem) implements State{}
-    record OutOfDate() implements State{}
-    record Compiled(MainsInfo manifest, List<String> packages) implements State{}
+  /// The states of the design FearlessProject.
+  enum ProjectState{ upToDate, notCompiled, changed, compileNotEnded, notAccepted, kindChanged }
+  /// The packages with files in the project, each up to date or out of date.
+  record Packages(ProjectState state, List<String> upToDate, List<String> outOfDate){}
+  default ProjectState state(Path folder, String kind){ return guarded(folder, () -> Project.state(folder, kind)); }
+  default void checkPackages(Path folder){ guarded(folder, () -> Project.of(this, folder, Since.anyTime)); }
+  default Packages packages(Path folder, String kind){ return guarded(folder, () -> Project.packages(folder, kind)); }
+  /// Project$compile of the design FearlessProject: a UserError says why the project is not accepted.
+  default void compile(Path folder, Path stdLibBase, String kind){ guarded(folder, () -> { Project.compile(this, folder, stdLibBase, kind); return 0; }); }
+  default void chooseExtensions(Path folder, Set<String> taken){ guarded(folder, () -> { Project.chooseExtensions(folder, taken); return 0; }); }
+  /// The mains, the attenuators and the data types of the info file of base and of the info files of the project.
+  default MainsInfo manifest(Path folder){ return guarded(folder, () -> Project.manifest(this, folder)); }
+  static Stream<MainsInfo.Claim> claims(MainsInfo manifest){ return manifest.mains().values().stream().flatMap(m -> Stream.concat(m.shortcuts().stream(), m.openWiths().stream())); }
+  /// The names of the shortcut files of the chosen "Shortcut" claims.
+  static List<String> shortcutNames(MainsInfo manifest){
+    return manifest.mains().entrySet().stream().flatMap(e -> e.getValue().shortcuts().stream().filter(c -> !c.extension().isEmpty())
+      .map(c -> Fs.fileNameOfType(e.getKey().substring(e.getKey().indexOf('.')+1)).orElseThrow()+"."+c.extension())).toList();
   }
-  /// Answered by the manager: the first candidate no claim uses, if any.
-  interface TakeFreeExtension{ Optional<String> take(List<String> candidates); }
-  default State check(Path folder){ return guarded(folder, () -> Project.of(this, folder, Since.anyTime).check()); }
-  default Optional<UserError> compile(Path folder, Path stdLibBase, String projectName, TakeFreeExtension take){
-    return guarded(folder, () -> Project.compile(this, folder, stdLibBase, projectName, take));
-  }
-  static void finish(Path folder){
-    var icons= folder.resolve(outDir).resolve(Project.iconsDir);
-    var kept= cachedMains(folder).values().stream().flatMap(m -> m.icons().stream()).flatMap(i -> iconFiles(folder, i).stream()).toList();
-    if (Fs.isDirectory(icons)){ Fs.walk(icons, s -> s.filter(f -> Fs.isRegularFile(f) && !kept.contains(f)).toList()).forEach(Fs::rmTree); }
-    Fs.ofV(() -> Fs.deleteIfExists(folder.resolve(outDir).resolve(Project.unfinishedFile)));
-  }
-  static void dropUnfinished(Path folder){ if (Fs.exists(folder.resolve(outDir).resolve(Project.unfinishedFile))){ deleteCache(folder); } }
-  static void writeError(Path folder, String error){ Project.writeError(folder, error); }
-  static void deleteCache(Path folder){
-    var out= folder.resolve(outDir);
-    if (!Fs.exists(out)){ return; }
-    var unfinished= out.resolve(Project.unfinishedFile);
-    Fs.writeUtf8(unfinished, "");
-    try (var s= Fs.of(() -> Fs.list(out))){ s.filter(f -> !f.equals(unfinished)).toList().forEach(Fs::rmTree); }
-    Fs.ofV(() -> Fs.delete(unfinished));
-    Fs.ofV(() -> Fs.delete(out));
-  }
-  static List<Path> iconFiles(Path folder, MainsInfo.Claim icon){
-    var zips= Stream.concat(Stream.of(icon.diskPath()), Stream.of(icon.zipSteps().split(";")).filter(z -> !z.isEmpty()));
-    var segments= icon.zipEntry().isEmpty() ? Stream.of(icon.diskPath()) : Stream.concat(zips.map(z -> z.substring(0, z.length()-".zip".length())), Stream.of(icon.zipEntry()));
-    var png= folder.resolve(outDir).resolve(Project.iconsDir).resolve((icon.icon().startsWith(Project.base+".") ? "_base/" : "")+Join.of(segments, "", "/", ""));
-    var name= png.getFileName().toString();
-    return Fs.isWindows() ? List.of(png, png.resolveSibling(name.substring(0, name.lastIndexOf('.'))+".ico")) : List.of(png);
-  }
-  /// The mains of every _<pkg>.json of .fearless_out, by name.
-  static Map<String,MainsInfo.Main> cachedMains(Path folder){
-    var out= folder.resolve(outDir);
-    if (!Fs.isDirectory(out)){ return Map.of(); }
-    try (var s= Fs.of(() -> Fs.list(out))){
-      var jsons= s.filter(f -> f.getFileName().toString().endsWith(".json")).sorted().toList();
-      return guarded(folder, () -> MainsInfo.merge(jsons.stream().map(j -> new LimitedJsonParser(OutputHelper.read(j).orElseThrow(), j).api().manifest())).mains());
-    }
-  }
-  default Path docs(Path folder, String packageName){
-    return packageName.equals(Project.base) ? baseCachePath().orElseThrow().resolve("_base.html") : folder.resolve(outDir).resolve("_"+packageName+".html");
-  }
-  /// Compiles, then runs the mains of the packages of the highest rank: the portable Fearless.
+  static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon){ return Project.iconBytes(folder, stdLibBase, icon, Since.anyTime); }
+  /// Compiles, then runs the mains of the packages of the highest rank.
   default String main(Path project, Path stdLibBase) throws InterruptedException{
-    var used= new java.util.HashSet<String>();
-    compile(project, stdLibBase, project.getFileName().toString(), cs -> cs.stream().filter(used::add).findFirst()).ifPresent(e -> { throw e; });
-    finish(project);
+    compile(project, stdLibBase, "code");
+    chooseExtensions(project, claims(manifest(project)).map(MainsInfo.Claim::extension).collect(Collectors.toSet()));
     var c= Project.of(this, project, Since.anyTime);
     var top= c.ownPackages.stream().mapToInt(Project.Pkg::rank).max().orElse(0);
     var sb= new StringBuilder();
@@ -149,7 +120,7 @@ public interface Coordinator{
     return runMains(Push.of(runData(project, stdLibBase), "-Dapple.awt.application.name="+project.getFileName()), Push.of(project.resolve(outDir), sharedClasspath()), "_"+pkgName+".Main", this::mainEnded);
   }
   default void mainEnded(int exitCode){}
-  /// Writes _base.json, _base.jar, _base.html and _base.txt into baseCache; the backend of this Coordinator writes base into out.
+  /// Writes _base.info, _base.jar, _base.html and _base.txt into baseCache; the backend of this Coordinator writes base into out.
   default void buildBaseCache(Path stdLibBase, Path out, Path baseCache){
     Fs.ensureDir(baseCache);
     var o= sourceOracle(stdLibBase, Since.anyTime);
@@ -158,10 +129,12 @@ public interface Coordinator{
     var capabilities= new CapabilityEnvironment(rich.autoloadedAssets());
     var core= frontend(Project.base, rich.sources(o.allFiles()), rich.oracle(), other, Map.of(), capabilities, Runnable::run);
     backend(Project.base, core, rich.oracle(), other, capabilities);
-    Project.replace(baseCache.resolve("_base.json"), OutputHelper.apiJson(core, "", new MainsInfo(Map.of(), MainsInfo.attenuators(core), List.of(), List.of())));
+    Project.replace(baseCache.resolve("_base.info"), OutputHelper.apiJson(core, "", new MainsInfo(Map.of(), MainsInfo.attenuators(core), List.of(), List.of())));
     for (var x : List.of(".jar", ".html", ".txt")){ Fs.ofV(() -> Fs.move(out.resolve("_base"+x), baseCache.resolve("_base"+x), StandardCopyOption.REPLACE_EXISTING)); }
   }
   static <R> R guarded(Path project, Supplier<R> f){
+    UserError.root = project;
+    Fs.onSymbolicLink = Report::symlinkForbidden;
     var cached= Fs.exists(project.resolve(outDir));
     try{ return f.get(); }
     catch (UserError|UncheckedIOException e){ throw e; }

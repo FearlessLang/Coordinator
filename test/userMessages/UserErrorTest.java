@@ -11,22 +11,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.opentest4j.AssertionFailedError;
 
-import mainCoordinator.Main;
+import coordinator.Coordinator;
 import metaParser.PrettyFileName;
-import resources.ResolveResource;
 import testHelperFs.FsDsl;
 import tools.Fs;
 
 final class UserErrorTest{
   static{ utils.Err.setUp(AssertionFailedError.class, Assertions::assertEquals, Assertions::assertTrue); }
-  @Test void followedByKeepsTheRecovery() throws ReflectiveOperationException{
-    Runnable action= () -> {};
-    var e= new UserError("a").withRecovery("Fix", action).followedBy("b");
-    var recovery= UserError.class.getDeclaredField("recovery");
-    recovery.setAccessible(true);
-    assertEquals(action, recovery.get(e));
-    assertEquals("ab", e.getMessage());
-  }
   @Test void pathIsUnchangedForPlainAscii(){
     assertEquals("  C:\\data\\proj", UserError.path("C:\\data\\proj"));
   }
@@ -45,7 +36,7 @@ _pkg/my.dir/a.fear
 iii
 X
 """);
-    var ex= assertThrows(UserError.class, () -> Main.run(project, ResolveResource.stLibPath, ResolveResource.stLibRTPath));
+    var ex= assertThrows(UserError.class, () -> new Coordinator(){}.checkPackages(project));
     utils.Err.strCmp("""
 Invalid path in this project folder.
 

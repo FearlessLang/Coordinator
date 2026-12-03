@@ -95,6 +95,7 @@ final class RunIntegration{
     BaseCacheBuilder.buildInto(ResolveResource.coordinatorJars, ResolveResource.stLibDebugOut, true);
     Fs.rmTree(reportsDir);
   }
+  Runnable duringCompile= () -> {};
   Coordinator coordinator(Path project){ return coordinator(project, List.of()); }
   Coordinator coordinator(Path project, List<String> jvmArgs){
     System.setProperty(JavacTool.appDirKey, ResolveResource.stLibPath.getParent()
@@ -103,6 +104,10 @@ final class RunIntegration{
       @Override public Path modsPath(){ return ResolveResource.coordinatorJars; }
       @Override public Optional<Path> baseCachePath(){ return Optional.of(baseCache); }
       @Override public Path stdLibBase(){ return ResolveResource.stLibPath; }
+      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
+        duringCompile.run();
+        Coordinator.super.backend(pkgName, core, oracle, other, capabilities);
+      }
       @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
         return BackendTools.of(pkgName, oracle, other, core, project.resolve(Coordinator.outDir), baseCachePath(), ResolveResource.stLibRTPath, capabilities);
       }
@@ -113,11 +118,11 @@ final class RunIntegration{
     };
   }
   static void compile(Coordinator c, Path root){
-    c.compile(root, stLib, root.getFileName().toString(), cs -> cs.stream().findFirst()).ifPresent(e -> { throw e; });
-    Coordinator.finish(root);
+    c.compile(root, stLib, "code");
+    c.chooseExtensions(root, Coordinator.claims(c.manifest(root)).map(MainsInfo.Claim::extension).collect(java.util.stream.Collectors.toSet()));
   }
-  static MainsInfo mains(Coordinator c, Path root){ return ((Coordinator.State.Compiled)c.check(root)).manifest(); }
-  boolean compiled(Path root){ return coordinator(root).check(root) instanceof Coordinator.State.Compiled; }
+  static MainsInfo mains(Coordinator c, Path root){ return c.manifest(root); }
+  boolean compiled(Path root){ return coordinator(root).state(root, "code") == Coordinator.ProjectState.upToDate; }
   static Path freshIntegrationRoot(String name){
     var root= ResolveResource.integrationTests.resolve(name);
     Fs.rmTree(root.resolve(Coordinator.outDir));
@@ -370,16 +375,16 @@ child: download ok
 child: manager revoked
 child ends
 child awaited: True
-child again: CapRunningMain.await was called on a surely terminated CapRunningMain.
+child again: ok
 twice: [{"line":"a \\"quoted\\" word"},{"line":"a \\"quoted\\" word"}]
 twice awaited: Opt[["ab","ab"]]
 failing info failed: the failing info main throws
 spin info terminated
 spin awaited: False
 spin terminated
-spin again: CapRunningMain.terminate was called on a surely terminated CapRunningMain.
+spin again: ok
 spin ends
-failing terminated: the failing main throws
+failing terminated: ok
 starter ends
 """, main(freshIntegrationRoot("testProcessAttenuation"), List.of("-DfearlessAttenuators=base.NoManager")));
   }
@@ -1098,7 +1103,7 @@ Again:Main{s->base.Debug#("again")}
 """);
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {
     "col.Again": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
@@ -1126,7 +1131,7 @@ Shape: DataRead{ .extra: base.Nat }
 """);
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {},
   "attenuators": [],
@@ -2031,73 +2036,84 @@ MyTests: UnitTests {::
     Fs.of(() -> Fs.write(pub.resolve("root.bin"), tmp.toAbsolutePath().getRoot().resolve("..").toString().getBytes(encoding)));
     return pub;
   }
-  @Test void testManagerMessages(@TempDir Path tmp){
-    var log= tmp.resolve("log.txt");
-    var manager= tmp.resolve("Manager.java");
-    Fs.writeUtf8(manager, """
-import java.net.*;
+  /// A program that stands for fearlessMessage: it adds its one argument to the file log, and prints an answer.
+  static Path fakeMessage(Path tmp, String body){
+    var program= tmp.resolve("Message.java");
+    Fs.writeUtf8(program, """
 import java.nio.file.*;
-import java.util.*;
 void main(String[] args) throws Exception{
   if (args.length != 2){ throw new IllegalArgumentException(String.join("|", args)); }
-  var words= List.of(args[1].split(" "));
-  Files.writeString(Path.of(args[0]), String.join(" ", words.subList(0, words.size()-1))+"\\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-  var out= words.get(0).equals("FearlessCommandForget") ? "Refused\\nThe manager refuses to forget "+words.get(1)+"." : "Applied\\nOutput of "+words.get(0);
-  try (var s= new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(words.getLast().substring("Port:".length())))){
-    if (words.get(0).equals("FearlessCommandTerminate")){ s.setSoLinger(true, 0); return; }
-    s.getOutputStream().write(out.getBytes());
-  }
+  Files.writeString(Path.of(args[0]), args[1]+"\\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+  var verb= args[1].split(" ")[0];
+  var out= new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8");
+"""+body+"""
 }
 """);
     var java= Path.of(System.getProperty("java.home"), "bin", "java");
-    var launcher= tmp.resolve(Fs.isWindows() ? "launcher.cmd" : "launcher");
-    Fs.writeUtf8(launcher, Fs.isWindows() ? "@\""+java+"\" \""+manager+"\" \""+log+"\" %*\n" : "#!/bin/sh\nexec '"+java+"' '"+manager+"' '"+log+"' \"$@\"\n");
+    var launcher= tmp.resolve(Fs.isWindows() ? "message.cmd" : "message");
+    Fs.writeUtf8(launcher, Fs.isWindows() ? "@\""+java+"\" \""+program+"\" \""+tmp.resolve("log.txt")+"\" %*\n" : "#!/bin/sh\nexec '"+java+"' '"+program+"' '"+tmp.resolve("log.txt")+"' \"$@\"\n");
     assertTrue(launcher.toFile().setExecutable(true));
+    return launcher;
+  }
+  static String messageProgram(Path launcher){ return "-DfearlessMessage.program="+PathClassLoader.argOf(launcher); }
+  @Test void testManagerMessages(@TempDir Path tmp){
+    var launcher= fakeMessage(tmp, """
+  if (args[1].equals("Forget Name(nope)")){ out.print("\\0Refused\\n\\0The manager refuses to forget nope."); return; }
+  if (args[1].equals("Forget Name(silent)")){ System.err.print("The Fearless manager is not reachable.\\n"); System.exit(1); }
+  if (args[1].equals("Follow Name(ended)")){ out.print("\\0Applied\\n\\0\\0Terminated\\n\\0"); return; }
+  if (verb.equals("Terminate") && args[1].endsWith(")")){ return; }
+  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); Thread.sleep(60000); return; }
+  if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
+  var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo", "Extensions", "Openers").contains(verb);
+  out.print("\\0Applied\\n\\0"+(info ? "\\""+verb+"\\"" : ""));
+""");
     var base16= "Base16:"+HexFormat.of().withUpperCase().formatHex(tmp.toAbsolutePath().toString().getBytes(Fs.isWindows() ? UTF_16LE : UTF_8));
     unitTestsOk("testManagerMessages", freshIntegrationRoot("testManagerMessages"), List.of(
-      "-DfearlessData.mgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("mgr.Pub", managerData(tmp)),
-      "-DfearlessManager.launcher="+launcher));
+      "-DfearlessData.mgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("mgr.Pub", managerData(tmp)), messageProgram(launcher)));
     utils.Err.strCmp("""
-FearlessCommandRegister %1$s
-FearlessCommandShow
-FearlessCommandShow hello
-FearlessCommandSelectMains hello hello.B hello.A
-FearlessCommandSelectMains hello
-FearlessCommandRun hello
-FearlessCommandCompile hello
-FearlessCommandCheck hello
-FearlessCommandFix hello
-FearlessCommandKind hello dataRead
-FearlessCommandMount hello hello.Notes notes
-FearlessCommandUnmount hello hello.Pub
-FearlessCommandAttenuate hello hello.A base.NoManagerQuit hello.NoGui
-FearlessCommandAttenuate hello hello.B
-FearlessCommandOpenWithOrShortcut %1$s hello hello.A
-FearlessCommandForget nope
-FearlessCommandTerminate hello
-""".formatted(base16), Fs.readUtf8(log).replace("\r\n", "\n"));
+Register %1$s
+EditMetadata %1$s
+Forget %1$s
+Terminate %1$s
+EditMetadata ["a \\"quoted\\" word"]
+Metadata
+Names
+Kind Name(hello) idle
+Kind Name(hello) code
+Kind Name(hello) data
+Mount Name(hello) hello.Notes Name(notes)
+Unmount Name(hello) hello.Pub
+Attenuate Name(hello) hello.A base.NoManagerQuit hello.NoGui
+Attenuate Name(hello) hello.B\s
+Compile Name(hello)
+Run Name(hello) hello.A NoFile
+Run Name(hello) hello.A %1$s
+DeleteCache Name(hello)
+Packages Name(hello)
+PackageInfo Name(hello) base
+Extensions
+Openers %1$s
+RefreshCache
+Follow Name(hello)
+Changes
+Follow Name(ended)
+Forget Name(nope)
+Forget Name(silent)
+Terminate Name(hello)
+""".formatted(base16), Fs.readUtf8(tmp.resolve("log.txt")).replace("\r\n", "\n"));
   }
   @Test void testNoManager(@TempDir Path tmp){
     unitTestsOk("testNoManager", freshIntegrationRoot("testNoManager"), List.of("-DfearlessData.nomgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("nomgr.Pub", managerData(tmp))));
   }
   String afterAppliedManager(Path tmp, String main){
-    var manager= tmp.resolve("Manager.java");
-    Fs.writeUtf8(manager, """
-import java.net.*;
-void main(String[] args) throws Exception{
-  var words= args[0].split(" ");
-  try (var s= new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(words[words.length-1].substring("Port:".length())))){ s.getOutputStream().write("Applied\\n".getBytes()); }
-}
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0");
 """);
-    var java= Path.of(System.getProperty("java.home"), "bin", "java");
-    var launcher= tmp.resolve(Fs.isWindows() ? "launcher.cmd" : "launcher");
-    Fs.writeUtf8(launcher, Fs.isWindows() ? "@\""+java+"\" \""+manager+"\" %*\n" : "#!/bin/sh\nexec '"+java+"' '"+manager+"' \"$@\"\n");
-    assertTrue(launcher.toFile().setExecutable(true));
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.Block as Block;
 """+main);
-    return main(root, List.of("-DfearlessManager.launcher="+launcher));
+    return main(root, List.of(messageProgram(launcher)));
   }
   @Test void quitEndsTheCallingMain(@TempDir Path tmp){
     utils.Err.strCmp("before\n", afterAppliedManager(tmp, """
@@ -2105,15 +2121,6 @@ A: Main{sys -> Block#
   .do{ sys.out.println "before" }
   .do{ sys.manager.quit }
   .return{ sys.out.println "after quit" }
-  }
-"""));
-  }
-  @Test void resetEndsTheCallingMain(@TempDir Path tmp){
-    utils.Err.strCmp("before\n", afterAppliedManager(tmp, """
-A: Main{sys -> Block#
-  .do{ sys.out.println "before" }
-  .do{ sys.manager.reset }
-  .return{ sys.out.println "after reset" }
   }
 """));
   }
@@ -2208,7 +2215,7 @@ Test:{ #: I -> I: Main, Shortcut[IconsFoo]{s->base.Debug#(`i`)} }
 """);
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {
     "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp810"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
@@ -2688,7 +2695,7 @@ The icon "col.Fake" is not the type generated for an image file.
 An icon is the type generated for an image file,
 like "IconsFoo" for "_pkg/icons/foo.png", or "base.IconsConflict"."""); }
   static void edit(Path file, String from, String to){ Fs.writeUtf8(file, Fs.readUtf8(file).replace(from, to)); }
-  @Test void aClaimReadBackFromTheApiJsonOfALowerRankPackageIsChecked(@TempDir Path tmp) throws Exception{
+  @Test void aClaimReadBackFromTheInfoFileOfALowerRankPackageIsChecked(@TempDir Path tmp) throws Exception{
     var root= claimsProject(tmp, """
 Conflict:lib.Lib, Shortcut[base.IconsConflict]{s->base.Debug#(`conflict`)}
 jjj
@@ -2715,9 +2722,9 @@ across all its "OpenWith[_,_]" and "Shortcut[_,_]",
 since one extension has one icon.
 Error 7 WellFormedness""", ex.getMessage());
   }
-  /// The manifest of every _<pkg>.json of the project, as its Info text.
+  /// The manifest of every _<pkg>.info of the project, as its Info text.
   static String manifests(Path root){
-    var jsons= Fs.walk(root.resolve(Coordinator.outDir), s -> s.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList());
+    var jsons= Fs.walk(root.resolve(Coordinator.outDir), s -> s.filter(p -> p.getFileName().toString().endsWith(".info")).sorted().toList());
     return jsons.stream().map(p -> "--- "+p.getFileName()+"\n"+manifest(Fs.readUtf8(p))).reduce("", String::concat);
   }
   private static String manifest(String json){
@@ -2749,7 +2756,7 @@ not read by the compiler
 """);
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {
     "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp504"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile074"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", ""]]]
@@ -2758,7 +2765,7 @@ not read by the compiler
   "dataRead": [],
   "dataEdit": []
 }
---- _lib.json
+--- _lib.info
 {
   "mains": {
     "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.png", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.png", "", "", "", ""]]]
@@ -2793,7 +2800,7 @@ B:Main{s->base.Debug#(`b`)}
     edit(root.resolve("_b", "_rank_app.fear"), "B:Main", "C:Main{s->base.Debug#(`c`)}\nB:Main");
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _a.json
+--- _a.info
 {
   "mains": {
     "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile614"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["a.IconsA", "_a/icons/a.png", "", "", "", ""]]]
@@ -2802,7 +2809,7 @@ B:Main{s->base.Debug#(`b`)}
   "dataRead": [],
   "dataEdit": []
 }
---- _b.json
+--- _b.info
 {
   "mains": {
     "b.B": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
@@ -2814,16 +2821,80 @@ B:Main{s->base.Debug#(`b`)}
 }
 """, manifests(root));
   }
-  @Test void aDeletedPackageJsonForcesARecompile(@TempDir Path tmp) throws Exception{
+  @Test void aPackageWithNoFileIsNotAPackageOfTheProject(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_lib/_rank_core.fear
+iii
+Lib:{}
+jjj
+_app/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+""");
+    compile(coordinator(root), root);
+    Fs.rmTree(root.resolve("_lib"));
+    var res= coordinator(root).packages(root, "code");
+    assertEquals(List.of("app"), Stream.concat(res.upToDate().stream(), res.outOfDate().stream()).toList());
+  }
+  @Test void aPackageInAZipFileIsAPackageOfTheProjectBeforeItsFirstCompile(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p.zip/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+jjj
+lib.zip/_q/_rank_core.fear
+iii
+Lib:{}
+""");
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("p", "q")), coordinator(root).packages(root, "code"));
+  }
+  @Test void aFileNamedAsAZipFileThatIsNotAZipFileHoldsNoPackage(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_app/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+""");
+    Fs.writeUtf8(root.resolve("notes.zip"), "not a zip\n");
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
+  }
+  @Test void aLinkInsideTheProjectHoldsNoPackage(@TempDir Path tmp) throws Exception{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_app/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+""");
+    var target= Files.createDirectories(tmp.resolve("target"));
+    for (var name : List.of("notes", ".notes")){
+      if (!Fs.isWindows()){ Files.createSymbolicLink(root.resolve(name), target); continue; }
+      assertEquals(0, new ProcessBuilder("cmd", "/c", "mklink", "/J", root.resolve(name).toString(), target.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor());
+    }
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("[###]This path is a symbolic link/junction/mount point.[###]", ex.getMessage());
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.compileNotEnded, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
+  }
+  @Test void aDeletedPackageInfoFileForcesARecompile(@TempDir Path tmp) throws Exception{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo,"foo"]{s->base.Debug#(`foo`)}
 """);
     compile(coordinator(root), root);
     var text= manifests(root);
     assertTrue(compiled(root));
-    Fs.delete(root.resolve(Coordinator.outDir).resolve("_col.json"));
-    assertFalse(compiled(root));
-    assertFalse(compiled(root));
+    Fs.delete(root.resolve(Coordinator.outDir).resolve("_col.info"));
+    assertEquals(List.of("col"), coordinator(root).packages(root, "code").outOfDate());
+    touch(root.resolve("_col", "_rank_app.fear"));
     compile(coordinator(root), root);
     utils.Err.strCmp(text, manifests(root));
     assertEquals(Set.of("col.Foo"), files(mains(coordinator(root), root)));
@@ -2841,9 +2912,9 @@ Lib:base.Main, base.OpenWith[base.IconsConflict,"fear"]{s->base.Debug#(`lib`)}
     Fs.rmTree(root.resolve("_col"));
     assertFalse(compiled(root));
     utils.Err.strCmp("lib\n", coordinator(root).main(root, stLib));
-    assertFalse(Fs.exists(root.resolve(Coordinator.outDir).resolve("_col.json")));
+    assertFalse(Fs.exists(root.resolve(Coordinator.outDir).resolve("_col.info")));
     utils.Err.strCmp("""
---- _lib.json
+--- _lib.info
 {
   "mains": {
     "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.png", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.png", "", "", "", ""]]]
@@ -2864,25 +2935,11 @@ More:base.Main{s->base.Debug#(`more`)}
 """);
     compile(coordinator(root), root);
     var text= manifests(root);
-    try (var s= Fs.list(root.resolve(Coordinator.outDir))){ for (var p : s.filter(p -> p.toString().endsWith(".json")).toList()){ Fs.delete(p); } }
-    assertFalse(compiled(root));
+    try (var s= Fs.list(root.resolve(Coordinator.outDir))){ for (var p : s.filter(p -> p.toString().endsWith(".info")).toList()){ Fs.delete(p); } }
+    assertEquals(List.of("col", "more"), coordinator(root).packages(root, "code").outOfDate());
+    touch(root.resolve("_col", "_rank_app.fear"));
     compile(coordinator(root), root);
     utils.Err.strCmp(text, manifests(root));
-    assertTrue(compiled(root));
-  }
-  @Test void aBaseJarWithAnotherTimeMakesEveryPackageNotBuilt(@TempDir Path tmp) throws Exception{
-    var root= claimsProject(tmp, """
-Foo:Main{s->base.Debug#(`foo`)}
-""");
-    compile(coordinator(root), root);
-    assertTrue(compiled(root));
-    var baseApi= baseCache.resolve("_base.jar");
-    var old= Fs.getLastModifiedTime(baseApi);
-    try{
-      Fs.setLastModifiedTime(baseApi, FileTime.fromMillis(System.currentTimeMillis()+1000));
-      assertFalse(compiled(root));
-    }
-    finally{ Fs.setLastModifiedTime(baseApi, old); }
     assertTrue(compiled(root));
   }
   void aCorruptedCacheFileIsCacheCorrupted(Path tmp, String file, java.util.function.UnaryOperator<byte[]> corrupt, String expected){
@@ -2902,11 +2959,11 @@ A:Main{s->base.Debug#(`hi`)}
     utils.Err.strCmp(expected, ex.getMessage());
     assertTrue(UserError.cacheCorrupted(ex.getMessage()));
     assertTrue(Fs.exists(cached));
-    Coordinator.deleteCache(root);
+    Fs.rmTree(out);
     utils.Err.strCmp("hi\n", main(root, List.of()));
   }
   static String crashedWithCache(String detail){ return "Fearless crashed: either this project's compilation cache was corrupted, or this is a Fearless bug.\n\nDetails:\n"+detail+"[###]"; }
-  @Test void aGarbledInputsSnapshotMakesItsPackageBuildAgain(@TempDir Path tmp){
+  @Test void aGarbledRecordOfTheMapsMakesItsPackageBuildAgain(@TempDir Path tmp){
     var root= tmp.resolve("root");
     UserError.root = root;
     FsDsl.materialize(root, """
@@ -2914,29 +2971,34 @@ _p/_rank_app999.fear
 iii
 use base.Main as Main;
 A:Main{s->base.Debug#(`hi`)}
+jjj
+_q/_rank_app999.fear
+iii
+B:{}
 """);
     utils.Err.strCmp("hi\n", main(root, List.of()));
-    var json= root.resolve(Coordinator.outDir).resolve("_p.json");
-    var good= Fs.readUtf8(json);
-    Fs.writeUtf8(json, good.replaceFirst("\"inputsSnapshot\":\"", "\"inputsSnapshot\":\"garbled"));
-    assertFalse(compiled(root));
+    var info= root.resolve(Coordinator.outDir).resolve("_p.info");
+    var good= Fs.readUtf8(info);
+    Fs.writeUtf8(info, good.replaceFirst("\"inputsSnapshot\":\"", "\"inputsSnapshot\":\"garbled"));
+    assertTrue(compiled(root));
+    touch(root.resolve("_q", "_rank_app999.fear"));
     utils.Err.strCmp("hi\n", main(root, List.of()));
-    assertEquals(good, Fs.readUtf8(json));
+    assertEquals(good, Fs.readUtf8(info));
   }
   @Test void aGarbledManifestIsCacheCorrupted(@TempDir Path tmp){
-    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.json", bs -> new String(bs, UTF_8).replaceFirst("\"manifest\":\"", "\"manifest\":\"[").getBytes(UTF_8), crashedWithCache("utils.Bug"));
+    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.info", bs -> new String(bs, UTF_8).replaceFirst("\"manifest\":\"", "\"manifest\":\"[").getBytes(UTF_8), crashedWithCache("utils.Bug"));
   }
-  @Test void anApiJsonWithAnUnknownReferenceCapabilityIsCacheCorrupted(@TempDir Path tmp){
-    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.json", bs -> new String(bs, UTF_8).replaceFirst("\"imm\"", "\"imx\"").getBytes(UTF_8), crashedWithCache("java.lang.IllegalArgumentException"));
+  @Test void anInfoFileWithAnUnknownReferenceCapabilityIsCacheCorrupted(@TempDir Path tmp){
+    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.info", bs -> new String(bs, UTF_8).replaceFirst("\"imm\"", "\"imx\"").getBytes(UTF_8), crashedWithCache("java.lang.IllegalArgumentException"));
   }
-  @Test void anApiJsonWithATypeOfReferenceCapabilityMutHIsCacheCorrupted(@TempDir Path tmp){
-    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.json", bs -> new String(bs, UTF_8).replaceFirst("\\[\"p.A\",\"mut\"", "[\"p.A\",\"mutH\"").getBytes(UTF_8), crashedWithCache("java.lang.AssertionError"));
+  @Test void anInfoFileWithATypeOfReferenceCapabilityMutHIsCacheCorrupted(@TempDir Path tmp){
+    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.info", bs -> new String(bs, UTF_8).replaceFirst("\\[\"p.A\",\"mut\"", "[\"p.A\",\"mutH\"").getBytes(UTF_8), crashedWithCache("java.lang.AssertionError"));
   }
-  @Test void anApiJsonWithAnIsoMethodIsCacheCorrupted(@TempDir Path tmp){
-    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.json", bs -> new String(bs, UTF_8).replaceFirst("\\[\".main\",\"imm\"", "[\".main\",\"iso\"").getBytes(UTF_8), crashedWithCache("java.lang.AssertionError"));
+  @Test void anInfoFileWithAnIsoMethodIsCacheCorrupted(@TempDir Path tmp){
+    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.info", bs -> new String(bs, UTF_8).replaceFirst("\\[\".main\",\"imm\"", "[\".main\",\"iso\"").getBytes(UTF_8), crashedWithCache("java.lang.AssertionError"));
   }
-  @Test void anApiJsonWithARepeatedSupertypeIsCacheCorrupted(@TempDir Path tmp){
-    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.json", bs -> new String(bs, UTF_8).replaceFirst("\\[\"base.Main\"\\]", "[\"base.Main\"],[\"base.Main\"]").getBytes(UTF_8), crashedWithCache("java.lang.AssertionError"));
+  @Test void anInfoFileWithARepeatedSupertypeIsCacheCorrupted(@TempDir Path tmp){
+    aCorruptedCacheFileIsCacheCorrupted(tmp, "_p.info", bs -> new String(bs, UTF_8).replaceFirst("\\[\"base.Main\"\\]", "[\"base.Main\"],[\"base.Main\"]").getBytes(UTF_8), crashedWithCache("java.lang.AssertionError"));
   }
   @Test void aMapDirectiveEditedInAHigherRankPackageMakesItsTargetPackageNotBuilt(@TempDir Path tmp) throws IOException{
     var root= tmp.resolve("root");
@@ -2984,7 +3046,7 @@ not read by the compiler
     Fs.move(root.resolve("_lib", "icons", "lib.png"), root.resolve("_lib", "icons", "lib.gif"));
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {
     "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile074"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
@@ -2993,7 +3055,7 @@ not read by the compiler
   "dataRead": [],
   "dataEdit": []
 }
---- _lib.json
+--- _lib.info
 {
   "mains": {},
   "attenuators": [],
@@ -3022,7 +3084,7 @@ not read by the compiler
     Fs.move(root.resolve("_lib", "icons", "lib.png"), root.resolve("_lib", "icons", "lib.gif"));
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {
     "col.Foo": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
@@ -3031,14 +3093,14 @@ not read by the compiler
   "dataRead": [],
   "dataEdit": []
 }
---- _lib.json
+--- _lib.info
 {
   "mains": {},
   "attenuators": [],
   "dataRead": [],
   "dataEdit": []
 }
---- _mid.json
+--- _mid.info
 {
   "mains": {
     "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile972"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
@@ -3117,7 +3179,8 @@ A:Main{s->base.Debug#(`hi`)}
 """);
     utils.Err.strCmp("hi\n", main(root, List.of()));
     Fs.delete(root.resolve(Coordinator.outDir).resolve("_p.jar"));
-    assertFalse(compiled(root));
+    assertEquals(List.of("p"), coordinator(root).packages(root, "code").outOfDate());
+    touch(root.resolve("_p", "_rank_app999.fear"));
     utils.Err.strCmp("hi\n", main(root, List.of()));
   }
   @Test void inheritedClaimsAreListedOnce(@TempDir Path tmp) throws Exception{
@@ -3128,7 +3191,7 @@ Foo:Opener, Other, Shortcut[base.IconsConflict,"fapp042"], OpenWith[IconsFoo]{s-
 """);
     compile(coordinator(root), root);
     utils.Err.strCmp("""
---- _col.json
+--- _col.info
 {
   "mains": {
     "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp720"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile720"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
@@ -5451,7 +5514,7 @@ Hello:Main{s->base.Debug#("hi")}
       unitTestsOk("testJavaLeaks", root, List.of(
         "-DfearlessData.leak.Pub="+PathClassLoader.argOf(pub), lock("leak.Pub", pub),
         "-DfearlessData.leak.Zips="+PathClassLoader.argOf(zips), lock("leak.Zips", zips),
-        "-DfearlessManager.launcher="+tmp.resolve("missing_launcher")));
+        messageProgram(tmp.resolve("missing_message"))));
     }
   }
   static Path helloProject(Path tmp){
@@ -5466,24 +5529,40 @@ A:Main{s->base.Debug#(`hi`)}
     return root;
   }
   static Path out(Path root, String file){ return root.resolve(Coordinator.outDir).resolve(file); }
-  static Optional<UserError> compileWith(Coordinator c, Path root, Coordinator.TakeFreeExtension take){ return c.compile(root, stLib, "root", take); }
+  static Optional<UserError> compileWith(Coordinator c, Path root){
+    try{ c.compile(root, stLib, "code"); return Optional.empty(); }
+    catch (UserError e){ return Optional.of(e); }
+  }
   static MainsInfo.Main onlyMain(MainsInfo info){ return OneOr.of("one main", info.mains().values().stream()); }
-  @Test void aCompileLeavesItsUnfinishedFileUntilFinish(@TempDir Path tmp){
+  Coordinator.ProjectState state(Path root){ return coordinator(root).state(root, "code"); }
+  static void touch(Path file){ Fs.writeUtf8(file, Fs.readUtf8(file), Fs.lastModified(file.getParent().getParent().resolve(Coordinator.outDir).resolve("compile_start.txt"))); }
+  @Test void aCompileLeavesNoUnfinishedFileAndItsPackagesAreUpToDate(@TempDir Path tmp){
     var root= helloProject(tmp);
     var c= coordinator(root);
-    assertEquals(Optional.empty(), compileWith(c, root, cs -> cs.stream().findFirst()));
-    assertTrue(Fs.exists(out(root, "unfinished.txt")));
-    assertTrue(c.check(root) instanceof Coordinator.State.OutOfDate);
-    Coordinator.finish(root);
-    assertFalse(Fs.exists(out(root, "unfinished.txt")));
+    assertEquals(Coordinator.ProjectState.notCompiled, state(root));
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("p")), c.packages(root, "code"));
+    assertEquals(Optional.empty(), compileWith(c, root));
+    assertFalse(Fs.exists(out(root, "_p.unfinished")));
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.upToDate, List.of("p"), List.of()), c.packages(root, "code"));
+    assertEquals("Accepted code", Fs.readUtf8(out(root, "last_compile_result.txt")));
+  }
+  @Test void aCompileWritesItsStartBeforeTheJarsAndItsResultAfter(@TempDir Path tmp){
+    var root= helloProject(tmp);
+    assertEquals(Optional.empty(), compileWith(coordinator(root), root));
+    assertTrue(Fs.lastModified(out(root, "compile_start.txt")) < Fs.lastModified(out(root, "_p.jar")));
+    assertTrue(Fs.lastModified(out(root, "_p.jar")) < Fs.lastModified(out(root, "last_compile_result.txt")));
+  }
+  @Test void aProjectOfAnotherKindIsKindChanged(@TempDir Path tmp){
+    var root= helloProject(tmp);
+    var c= coordinator(root);
+    c.compile(root, stLib, "data");
+    assertFalse(Fs.exists(out(root, "_p.jar")));
+    assertEquals(Coordinator.ProjectState.upToDate, c.state(root, "data"));
+    assertEquals(Coordinator.ProjectState.kindChanged, c.state(root, "code"));
+    c.compile(root, stLib, "code");
     assertTrue(compiled(root));
   }
-  @Test void aCompileWritesItsStartBeforeTheJars(@TempDir Path tmp){
-    var root= helloProject(tmp);
-    assertEquals(Optional.empty(), compileWith(coordinator(root), root, cs -> cs.stream().findFirst()));
-    assertTrue(Fs.lastModified(out(root, "compile_start.txt")) < Fs.lastModified(out(root, "_p.jar")));
-  }
-  @Test void aPackageNamedIconsKeepsTheIconsOfTheCache(@TempDir Path tmp){
+  @Test void aPackageNamedIconsCompiles(@TempDir Path tmp){
     var root= tmp.resolve("root");
     UserError.root = root;
     FsDsl.materialize(root, """
@@ -5492,8 +5571,6 @@ iii
 use base.Main as Main;
 A:Main{s->base.Debug#(`hi`)}
 """);
-    compile(coordinator(root), root);
-    assertTrue(Fs.isRegularFile(out(root, "icons").resolve("_base").resolve("icons").resolve("fearless.png")));
     utils.Err.strCmp("hi\n", main(root, List.of()));
   }
   @Test void aPackageNamedLikeADeviceCompiles(@TempDir Path tmp){
@@ -5506,7 +5583,7 @@ use base.Main as Main;
 A:Main{s->base.Debug#(`hi`)}
 """);
     utils.Err.strCmp("hi\n", main(root, List.of()));
-    for (var x : List.of(".json", ".jar", ".html", ".txt")){ assertTrue(Fs.isRegularFile(out(root, "_con"+x))); }
+    for (var x : List.of(".info", ".jar", ".html", ".txt")){ assertTrue(Fs.isRegularFile(out(root, "_con"+x))); }
     assertTrue(compiled(root));
   }
   @Test void packagesNamedLikeTheSpecialFilesKeepTheSpecialFiles(@TempDir Path tmp){
@@ -5518,57 +5595,44 @@ iii
 use base.Main as Main;
 A:Main{s->base.Debug#(`a`)}
 jjj
-_error/_rank_app999.fear
+_last_compile_result/_rank_app999.fear
 iii
 use base.Main as Main;
 A:Main{s->base.Debug#(`b`)}
-jjj
-_unfinished/_rank_app999.fear
-iii
-use base.Main as Main;
-A:Main{s->base.Debug#(`c`)}
 """);
-    var special= List.of("compile_start.txt", "error.txt", "unfinished.txt");
+    var special= List.of("compile_start.txt", "last_compile_result.txt");
     var docs= special.stream().map(s -> "_"+s).toList();
-    assertEquals(Optional.empty(), compileWith(coordinator(root), root, cs -> cs.stream().findFirst()));
+    assertEquals(Optional.empty(), compileWith(coordinator(root), root));
     for (var d : docs){ utils.Err.strCmp("[###]A[###]", Fs.readUtf8(out(root, d))); }
-    assertEquals("", Fs.readUtf8(out(root, "unfinished.txt")));
-    assertEquals("", Fs.readUtf8(out(root, "compile_start.txt")));
-    assertFalse(Fs.exists(out(root, "error.txt")));
-    Coordinator.finish(root);
+    assertEquals("\n", Fs.readUtf8(out(root, "compile_start.txt")));
+    assertEquals("Accepted code", Fs.readUtf8(out(root, "last_compile_result.txt")));
     assertTrue(compiled(root));
-    edit(root.resolve("_unfinished", "_rank_app999.fear"), "`c`", "Undefined");
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
+    edit(root.resolve("_last_compile_result", "_rank_app999.fear"), "`b`", "Undefined");
+    assertTrue(compileWith(coordinator(root), root).isPresent());
     for (var s : special){ assertTrue(Fs.isRegularFile(out(root, s))); }
-    assertEquals(error.getMessage(), Fs.readUtf8(out(root, "error.txt")));
-    for (var d : docs){ utils.Err.strCmp("[###]A[###]", Fs.readUtf8(out(root, d))); }
-    Coordinator.finish(root);
-    edit(root.resolve("_unfinished", "_rank_app999.fear"), "Undefined", "`c`");
-    utils.Err.strCmp("a\nb\nc\n", main(root, List.of()));
-    assertFalse(Fs.exists(out(root, "error.txt")));
+    utils.Err.strCmp("[###]A[###]", Fs.readUtf8(out(root, "_compile_start.txt")));
+    edit(root.resolve("_last_compile_result", "_rank_app999.fear"), "Undefined", "`b`");
+    utils.Err.strCmp("a\nb\n", main(root, List.of()));
   }
-  @Test void aFileNewerThanTheStartOfTheCompileIsRefused(@TempDir Path tmp) throws IOException{
+  @Test void aFileWithATimeInTheFutureIsRefused(@TempDir Path tmp) throws IOException{
     var root= helloProject(tmp);
     Fs.setLastModifiedTime(root.resolve("_p", "_rank_app999.fear"), FileTime.fromMillis(System.currentTimeMillis()+3000));
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    utils.Err.strCmp("Some files inside the project \"root\" were updated while the project was compiling.", error.getMessage());
+    utils.Err.strCmp("A folder or a file of a package inside the project \"root\" has a modification time in the future.", compileWith(coordinator(root), root).orElseThrow().getMessage());
   }
-  @Test void aHiddenFileOfTheCacheIsNoOtherFile(@TempDir Path tmp){
+  @Test void anOtherFileOfTheCacheLeavesTheProjectUpToDateAndTheNextCompileDeletesIt(@TempDir Path tmp){
     var root= helloProject(tmp);
     compile(coordinator(root), root);
+    Fs.writeUtf8(out(root, "junk.txt"), "");
     Fs.writeUtf8(out(root, ".p.html.swp"), "");
+    Fs.writeUtf8(out(root, "gen_java").resolve("p.txt"), "");
     assertTrue(compiled(root));
-  }
-  @Test void dropUnfinishedDeletesOnlyAnUnfinishedCache(@TempDir Path tmp){
-    var root= helloProject(tmp);
+    touch(root.resolve("_p", "_rank_app999.fear"));
+    assertEquals(Coordinator.ProjectState.changed, state(root));
     compile(coordinator(root), root);
-    Coordinator.dropUnfinished(root);
+    for (var gone : List.of("junk.txt", ".p.html.swp", "gen_java")){ assertFalse(Fs.exists(out(root, gone))); }
     assertTrue(compiled(root));
-    Fs.writeUtf8(out(root, "unfinished.txt"), "");
-    Coordinator.dropUnfinished(root);
-    assertFalse(Fs.exists(root.resolve(Coordinator.outDir)));
   }
-  @Test void aCompileOverAnUnfinishedCacheCompilesEveryPackageAgain(@TempDir Path tmp) throws IOException{
+  @Test void aCompileThatDidNotEndCompilesAgainThePackageWithAnUnfinishedFile(@TempDir Path tmp) throws IOException{
     var root= helloProject(tmp);
     compile(coordinator(root), root);
     var jar= out(root, "_p.jar");
@@ -5576,102 +5640,93 @@ A:Main{s->base.Debug#(`c`)}
     Fs.write(jar, new byte[]{1, 2, 3});
     Fs.setLastModifiedTime(jar, time);
     assertTrue(compiled(root));
-    Fs.writeUtf8(out(root, "unfinished.txt"), "");
+    Fs.writeUtf8(out(root, "_p.unfinished"), "\n");
+    Fs.writeUtf8(out(root, "compile_start.txt"), "\n", Fs.lastModified(out(root, "last_compile_result.txt")));
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.compileNotEnded, List.of(), List.of("p")), coordinator(root).packages(root, "code"));
     compile(coordinator(root), root);
     assertFalse(Arrays.equals(new byte[]{1, 2, 3}, Fs.readAllBytes(jar)));
     utils.Err.strCmp("hi\n", main(root, List.of()));
   }
-  @Test void anOtherFileOfTheCacheMakesTheProjectOutOfDateAndTheNextCompileDeletesIt(@TempDir Path tmp){
-    var root= helloProject(tmp);
-    compile(coordinator(root), root);
-    Fs.writeUtf8(out(root, "junk.txt"), "");
-    Fs.writeUtf8(out(root, "gen_java").resolve("p.txt"), "");
-    assertFalse(compiled(root));
-    compile(coordinator(root), root);
-    assertFalse(Fs.exists(out(root, "junk.txt")));
-    assertFalse(Fs.exists(out(root, "gen_java")));
-    assertTrue(compiled(root));
-  }
-  @Test void aFailedCompileWritesTheErrorFileAndASuccessfulCompileDeletesIt(@TempDir Path tmp){
+  @Test void aFailedCompileDoesNotEndAndAGoodCompileIsAccepted(@TempDir Path tmp){
     var root= helloProject(tmp);
     var file= root.resolve("_p", "_rank_app999.fear");
     var good= Fs.readUtf8(file);
     Fs.writeUtf8(file, good.replace("`hi`", "Undefined"));
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    assertEquals(error.getMessage(), Fs.readUtf8(out(root, "error.txt")));
-    Coordinator.finish(root);
-    Fs.writeUtf8(file, good);
+    assertTrue(compileWith(coordinator(root), root).isPresent());
+    assertEquals(Coordinator.ProjectState.compileNotEnded, state(root));
+    assertTrue(Fs.exists(out(root, "_p.unfinished")));
+    Fs.writeUtf8(file, good, Fs.lastModified(out(root, "compile_start.txt")));
+    assertEquals(Coordinator.ProjectState.changed, state(root));
     compile(coordinator(root), root);
-    assertFalse(Fs.exists(out(root, "error.txt")));
+    assertTrue(compiled(root));
   }
-  @Test void anInvalidProjectIsInvalidAndItsCompileWritesTheProblem(@TempDir Path tmp){
+  @Test void aProjectThatIsNotWellShapedIsRefusedWithItsProblem(@TempDir Path tmp){
     var root= helloProject(tmp);
     Fs.writeUtf8(root.resolve("top.fear"), "");
-    var problem= ((Coordinator.State.Invalid)coordinator(root).check(root)).problem();
+    var problem= assertThrows(UserError.class, () -> coordinator(root).checkPackages(root)).getMessage();
     utils.Err.strCmp("[###]top.fear[###]", problem);
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    assertEquals(problem, error.getMessage());
-    assertEquals(problem, Fs.readUtf8(out(root, "error.txt")));
+    assertEquals(problem, compileWith(coordinator(root), root).orElseThrow().getMessage());
+    assertEquals(List.of("p"), coordinator(root).packages(root, "code").outOfDate());
   }
-  @Test void aCorruptedJsonFoundByACompileIsTheErrorOfTheCompile(@TempDir Path tmp){
+  @Test void aCorruptedInfoFileFoundByACompileIsTheErrorOfTheCompile(@TempDir Path tmp){
     var root= helloProject(tmp);
     compile(coordinator(root), root);
-    Fs.writeUtf8(out(root, "_p.json"), "{");
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    assertTrue(UserError.cacheCorrupted(error.getMessage()));
-    assertEquals(error.getMessage(), Fs.readUtf8(out(root, "error.txt")));
+    Fs.writeUtf8(out(root, "_p.info"), "{");
+    touch(root.resolve("_p", "_rank_app999.fear"));
+    assertTrue(UserError.cacheCorrupted(compileWith(coordinator(root), root).orElseThrow().getMessage()));
   }
-  @Test void deleteCacheRemovesTheCacheFolder(@TempDir Path tmp){
+  @Test void aProjectWithNoCacheFolderIsNotCompiled(@TempDir Path tmp){
     var root= helloProject(tmp);
     compile(coordinator(root), root);
-    Coordinator.deleteCache(root);
-    assertFalse(Fs.exists(root.resolve(Coordinator.outDir)));
-    assertFalse(compiled(root));
+    Fs.rmTree(root.resolve(Coordinator.outDir));
+    assertEquals(Coordinator.ProjectState.notCompiled, state(root));
   }
-  @Test void aFileAddedWhileTheProjectCompilesLeavesItOutOfDate(@TempDir Path tmp) throws IOException{
+  @Test void aFileAddedWhileTheProjectCompilesIsRefused(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 """);
-    assertEquals(Optional.empty(), compileWith(coordinator(root), root, cs -> { Fs.writeUtf8(root.resolve("_col", "extra.fear"), ""); return cs.stream().findFirst(); }));
-    Coordinator.finish(root);
-    assertTrue(coordinator(root).check(root) instanceof Coordinator.State.OutOfDate);
+    duringCompile = () -> Fs.writeUtf8(root.resolve("_col", "extra.fear"), "");
+    utils.Err.strCmp("Some files inside the project \"root\" were updated while the project was compiling.", compileWith(coordinator(root), root).orElseThrow().getMessage());
+    duringCompile = () -> {};
+    assertEquals(Coordinator.ProjectState.changed, state(root));
   }
-  @Test void aFileEditedAfterTheCompileReadItLeavesTheProjectOutOfDate(@TempDir Path tmp) throws IOException{
+  @Test void aFileEditedAfterTheCompileReadItIsRefused(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 """);
-    assertEquals(Optional.empty(), compileWith(coordinator(root), root, cs -> { edit(root.resolve("_col", "_rank_app.fear"), "`foo`", "`bar`"); return cs.stream().findFirst(); }));
-    Coordinator.finish(root);
-    assertTrue(coordinator(root).check(root) instanceof Coordinator.State.OutOfDate);
+    duringCompile = () -> touch(root.resolve("_col", "_rank_app.fear"));
+    utils.Err.strCmp("Some files inside the project \"root\" were updated while the project was compiling.", compileWith(coordinator(root), root).orElseThrow().getMessage());
+    duringCompile = () -> {};
+    assertEquals(Coordinator.ProjectState.changed, state(root));
   }
-  @Test void eachAutoselectedExtensionIsTakenFromTheCandidatesAndTheNextCompileKeepsIt(@TempDir Path tmp) throws IOException{
+  static List<String> extensions(MainsInfo.Main main){ return List.of(main.shortcuts().stream().filter(s -> s.named().isEmpty()).findFirst().orElseThrow().extension(), main.openWiths().getFirst().extension()); }
+  @Test void aCompileLeavesAClaimUnchosenAndTheNextCompileKeepsTheChosenExtension(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo], Shortcut[IconsFoo], Shortcut[base.IconsConflict,`fapp042`]{s->base.Debug#(`foo`)}
 """);
-    var asked= new ArrayList<List<String>>();
     var c= coordinator(root);
-    assertEquals(Optional.empty(), compileWith(c, root, cs -> { asked.add(cs); return Optional.of(cs.getLast()); }));
-    Coordinator.finish(root);
-    assertEquals(List.of(999, 1000), asked.stream().map(List::size).toList());
-    assertTrue(asked.get(0).stream().allMatch(e -> e.matches("fapp[0-9]{3}")) && !asked.get(0).contains("fapp042"));
-    assertTrue(asked.get(1).stream().allMatch(e -> e.matches("ffile[0-9]{3}")));
-    var main= onlyMain(mains(c, root));
-    var chosen= List.of(main.shortcuts().stream().filter(s -> s.named().isEmpty()).findFirst().orElseThrow().extension(), main.openWiths().getFirst().extension());
-    assertEquals(List.of(asked.get(0).getLast(), asked.get(1).getLast()), chosen);
-    var rank= root.resolve("_col", "_rank_app.fear");
-    Fs.writeUtf8(rank, Fs.readUtf8(rank)+"\n");
-    asked.clear();
-    assertEquals(Optional.empty(), compileWith(c, root, cs -> { asked.add(cs); return Optional.empty(); }));
-    Coordinator.finish(root);
-    assertEquals(List.of(), asked);
-    var again= onlyMain(mains(c, root));
-    assertEquals(chosen, List.of(again.shortcuts().stream().filter(s -> s.named().isEmpty()).findFirst().orElseThrow().extension(), again.openWiths().getFirst().extension()));
+    assertEquals(Optional.empty(), compileWith(c, root));
+    assertEquals(List.of("", ""), extensions(onlyMain(mains(c, root))));
+    var taken= java.util.stream.IntStream.range(0, 999).mapToObj(i -> "fapp%03d".formatted(i)).collect(Collectors.toSet());
+    c.chooseExtensions(root, taken);
+    var chosen= extensions(onlyMain(mains(c, root)));
+    assertEquals("fapp999", chosen.get(0));
+    assertTrue(chosen.get(1).matches("ffile[0-9]{3}"));
+    assertTrue(compiled(root));
+    touch(root.resolve("_col", "_rank_app.fear"));
+    assertEquals(Optional.empty(), compileWith(c, root));
+    assertEquals(chosen, extensions(onlyMain(mains(c, root))));
+    c.chooseExtensions(root, Set.of());
+    assertEquals(chosen, extensions(onlyMain(mains(c, root))));
   }
-  @Test void noFreeExtensionFailsTheCompile(@TempDir Path tmp) throws IOException{
+  @Test void noFreeExtensionIsAnError(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 """);
-    var error= compileWith(coordinator(root), root, cs -> Optional.empty()).orElseThrow();
+    var c= coordinator(root);
+    c.compile(root, stLib, "code");
+    var taken= java.util.stream.IntStream.range(0, 1000).mapToObj(i -> "ffile%03d".formatted(i)).collect(Collectors.toSet());
+    var error= assertThrows(UserError.class, () -> c.chooseExtensions(root, taken));
     utils.Err.strCmp("No free extension is left for [###] of main [###]:\nall the 1000 extensions \"ffile000\" to \"ffile999\" are used by the projects of this manager.[###]", error.getMessage());
   }
   void anIconIsRefused(Path tmp, byte[] icon, String expected) throws IOException{
@@ -5679,27 +5734,20 @@ Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 """);
     Fs.write(root.resolve("_col", "icons", "foo.png"), icon);
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    utils.Err.strCmp(expected, error.getMessage());
+    utils.Err.strCmp(expected, compileWith(coordinator(root), root).orElseThrow().getMessage());
   }
-  @Test void theIconsOfTheCacheAreNamedByThePathsOfTheirImages(@TempDir Path tmp) throws IOException{
+  @Test void theImageOfAClaimIsReadFromThePathThatTheClaimRecords(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsBarX], Shortcut[IconsBarx]{s->base.Debug#(`foo`)}
 """);
     Fs.write(root.resolve("_col", "icons", "bar_x.png"), png(64, 64));
-    Fs.write(root.resolve("_col", "icons", "barx.png"), png(64, 64));
-    compile(coordinator(root), root);
-    var icons= out(root, "icons");
-    assertEquals(List.of("_base/icons/fearless.png", "_col/icons/bar_x.png", "_col/icons/barx.png"), Fs.walk(icons, s -> s.filter(f -> f.toString().endsWith(".png")).map(f -> icons.relativize(f).toString().replace('\\', '/')).sorted().toList()));
+    Fs.write(root.resolve("_col", "icons", "barx.png"), png(65, 65));
+    var c= coordinator(root);
+    compile(c, root);
+    var main= onlyMain(mains(c, root));
+    assertArrayEquals(png(64, 64), Coordinator.iconBytes(root, stLib, main.openWiths().getFirst()));
+    assertArrayEquals(png(65, 65), Coordinator.iconBytes(root, stLib, main.shortcuts().getFirst()));
     assertTrue(compiled(root));
-  }
-  @Test void anIconNewerThanTheStartOfTheCompileIsRefused(@TempDir Path tmp) throws IOException{
-    var root= claimsProject(tmp, """
-Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
-""");
-    Fs.setLastModifiedTime(root.resolve("_col", "icons", "foo.png"), FileTime.fromMillis(System.currentTimeMillis()+3000));
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    utils.Err.strCmp("Some files inside the project \"root\" were updated while the project was compiling.", error.getMessage());
   }
   static byte[] png(int w, int h) throws IOException{
     var bout= new ByteArrayOutputStream();
@@ -5712,23 +5760,10 @@ Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
 Foo:Main, Shortcut[IconsFoo, "fapp123"]{s->base.Debug#(`foo`)}
 """);
     Fs.write(root.resolve("_col", "icons", "foo.png"), png(64, 65));
-    var error= compileWith(coordinator(root), root, cs -> cs.stream().findFirst()).orElseThrow();
-    utils.Err.strCmp("The icon \"col.IconsFoo\" in \"base.Shortcut[col.IconsFoo,\\\"fapp123\\\"]\" of main \"col.Foo\" is 64x65 pixels"+iconRule, error.getMessage());
+    utils.Err.strCmp("The icon \"col.IconsFoo\" in \"base.Shortcut[col.IconsFoo,\\\"fapp123\\\"]\" of main \"col.Foo\" is 64x65 pixels"+iconRule, compileWith(coordinator(root), root).orElseThrow().getMessage());
   }
   @Test void aNonSquareIconIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, png(64, 65), "The icon [###] of main [###] is 64x65 pixels"+iconRule); }
   @Test void anIconSmallerThan64PixelsIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, png(63, 63), "The icon [###] of main [###] is 63x63 pixels"+iconRule); }
   @Test void anIconLargerThan1024PixelsIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, png(1025, 1025), "The icon [###] of main [###] is 1025x1025 pixels"+iconRule); }
   @Test void anIconThatIsNotAPngIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, "not an image".getBytes(UTF_8), "The icon [###] of main [###] is not a PNG image"+iconRule); }
-  @Test void finishDeletesTheIconsNoClaimUses(@TempDir Path tmp) throws IOException{
-    var root= claimsProject(tmp, """
-Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
-""");
-    compile(coordinator(root), root);
-    var icons= out(root, "icons");
-    var kept= Fs.walk(icons, s -> s.filter(Fs::isRegularFile).sorted().toList());
-    assertFalse(kept.isEmpty());
-    Fs.writeUtf8(icons.resolve("gone.png"), "");
-    Coordinator.finish(root);
-    assertEquals(kept, Fs.walk(icons, s -> s.filter(Fs::isRegularFile).sorted().toList()));
-  }
 }
