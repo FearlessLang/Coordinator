@@ -32,6 +32,7 @@ import core.TName;
 import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
+import realSourceOracle.ZipEntry;
 import realSourceOracle.ZipLocator;
 import tools.Fs;
 import tools.SourceOracle;
@@ -134,12 +135,17 @@ final class Project{
     if (jar < 0 || Fs.exists(out.resolve(file(pkg, "unfinished"))) || !Fs.exists(out.resolve(file(pkg, "info")))){ return false; }
     return seen.stream().filter(s -> s.inPackage(pkg) || (s.container() && !s.inAnyPackage())).noneMatch(s -> s.after(jar));
   }
+  private static Stream<String> fearPaths(Path folder, Seen s){
+    if (Fs.isDirectory(s.path())){ return Stream.of(); }
+    if (!s.container()){ return Stream.of(Join.of(s.segments(), "", "/", "")); }
+    return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().map(ZipEntry::fearPath);
+  }
   static Packages packages(Path folder, String kind){
     var seen= visible(folder);
     var out= folder.resolve(Coordinator.outDir);
-    var folders= seen.stream().flatMap(s -> s.segments().stream()).filter(s -> packageFolder.matcher(s).matches()).map(s -> s.substring(1));
-    var compiled= infoFiles(out).stream().map(f -> f.getFileName().toString()).map(n -> n.substring(1, n.length()-".info".length()));
-    var byUpToDate= Stream.concat(folders, compiled).distinct().sorted().collect(Collectors.partitioningBy(p -> upToDate(out, p, seen)));
+    var folders= seen.stream().flatMap(s -> fearPaths(folder, s)).flatMap(p -> Stream.of(p.substring(0, p.lastIndexOf('/')+1).split("/")));
+    var names= folders.filter(s -> packageFolder.matcher(s).matches()).map(s -> s.substring(1));
+    var byUpToDate= names.distinct().sorted().collect(Collectors.partitioningBy(p -> upToDate(out, p, seen)));
     return new Packages(state(folder, kind), byUpToDate.get(true), byUpToDate.get(false));
   }
   private List<Path> otherFiles(){
@@ -167,7 +173,6 @@ final class Project{
   }
   private void compileCode(Path stdLibBase){
     otherFiles().forEach(Fs::rmTree);
-    ownPackages.stream().filter(p -> Fs.exists(out.resolve(file(p.name(), "unfinished")))).forEach(p -> Fs.ofV(() -> Fs.deleteIfExists(out.resolve(file(p.name(), "jar")))));
     var stLib= RealSourceOracleWithZip.stdLib(stdLibBase);
     var seen= visible(folder);
     for (var p : ownPackages){ if (!upToDate(out, p.name(), seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stLib, stdLibBase); } }

@@ -2839,6 +2839,21 @@ App:Main{s->base.Debug#(`app`)}
     var res= coordinator(root).packages(root, "code");
     assertEquals(List.of("app"), Stream.concat(res.upToDate().stream(), res.outOfDate().stream()).toList());
   }
+  @Test void aPackageInAZipFileIsAPackageOfTheProjectBeforeItsFirstCompile(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p.zip/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+jjj
+lib.zip/_q/_rank_core.fear
+iii
+Lib:{}
+""");
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("p", "q")), coordinator(root).packages(root, "code"));
+  }
   @Test void aDeletedPackageInfoFileForcesARecompile(@TempDir Path tmp) throws Exception{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo,"foo"]{s->base.Debug#(`foo`)}
