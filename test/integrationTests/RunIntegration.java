@@ -2854,6 +2854,18 @@ Lib:{}
 """);
     assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("p", "q")), coordinator(root).packages(root, "code"));
   }
+  @Test void aFileNamedAsAZipFileThatIsNotAZipFileHoldsNoPackage(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_app/_rank_app.fear
+iii
+use base.Main as Main;
+App:Main{s->base.Debug#(`app`)}
+""");
+    Fs.writeUtf8(root.resolve("notes.zip"), "not a zip\n");
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("app")), coordinator(root).packages(root, "code"));
+  }
   @Test void aDeletedPackageInfoFileForcesARecompile(@TempDir Path tmp) throws Exception{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsFoo,"foo"]{s->base.Debug#(`foo`)}

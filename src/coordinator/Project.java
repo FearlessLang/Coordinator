@@ -135,10 +135,12 @@ final class Project{
     if (jar < 0 || Fs.exists(out.resolve(file(pkg, "unfinished"))) || !Fs.exists(out.resolve(file(pkg, "info")))){ return false; }
     return seen.stream().filter(s -> s.inPackage(pkg) || (s.container() && !s.inAnyPackage())).noneMatch(s -> s.after(jar));
   }
+  /// A zip file that the compile refuses holds no file of the project: the compile, not the list of the packages, gives the error of that zip file.
   private static Stream<String> fearPaths(Path folder, Seen s){
     if (Fs.isDirectory(s.path())){ return Stream.of(); }
     if (!s.container()){ return Stream.of(Join.of(s.segments(), "", "/", "")); }
-    return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().map(ZipEntry::fearPath);
+    try{ return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().map(ZipEntry::fearPath); }
+    catch (UserError _){ return Stream.of(); }
   }
   static Packages packages(Path folder, String kind){
     var seen= visible(folder);
