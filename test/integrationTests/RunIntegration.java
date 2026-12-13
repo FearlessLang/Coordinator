@@ -212,6 +212,22 @@ MyTests: UnitTests {::
 """);
     utils.Err.strCmp("", main(root, List.of()));
   }
+  @Test void theMutatorOfAReprCannotReachTheRepr(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Repr as Repr;
+use base.Var as Var;
+use base.Nat as Nat;
+Peek: {#(r: mut Repr[Var[Nat]]): Nat -> r.mutate{v -> r.look{w -> w.get}}}
+""");
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+While inspecting parameter "r" > method "base.F[mutH Var[Nat],Nat]#(_)" (line 4) > method "Peek#(_)" (line 4)
+Parameter "r" has type "mut Repr[Var[Nat]]".
+Parameter "r" can observe mutation;
+thus it cannot be captured in the "imm" object literal instance of "base.F[mutH Var[Nat],Nat]" (line 4).
+[###]""", ex.getMessage());
+  }
   @Test void aTestDeclaredInsideASuiteIsReportedByItsName(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.UnitTests as UnitTests;
