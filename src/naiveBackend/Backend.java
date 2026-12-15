@@ -35,7 +35,6 @@ public final class Backend{
   final TreeMap<String,String> mains= new TreeMap<>();
   final TreeMap<String,String> defaultIcons= new TreeMap<>();
   final Map<TName,Literal> local;
-  int singletons= 0;
   public Backend(Path out, BackendTools tools){
     assert Require.nonNull(out, tools);
     this.out= out;
@@ -45,9 +44,8 @@ public final class Backend{
   boolean isRepr(Literal l){ return l.name().equals(new TName("base.Repr", 1, Pos.unknown)); }
   public Consumer<Path> produceJavaCode(){
     Fs.cleanDir(out);
-    for (var d : tools.decs()){ generateInterface(d, false); tools.checks().checkFileReplacement(d, decTypeName(d.name())); }
+    for (var d : tools.decs()){ generateInterface(d, false, ""); tools.checks().checkFileReplacement(d, decTypeName(d.name())); }
     writeMainJava();
-    Fs.writeUtf8(out.resolve("Singletons.java"), "package _"+tools.pkgName()+";\n\nfinal class Singletons{ static final Object[] all= new Object["+singletons+"]; }\n");
     return this::fix;
   }
   void fix(Path classesDir){
@@ -60,12 +58,12 @@ public final class Backend{
     while (!fixers.containsKey(n) && n.contains("$")){ n = n.substring(0, n.lastIndexOf('$')); } // anon/inner: Foo$1.class etc
     return Optional.ofNullable(fixers.get(n));
   }
-  void generateInterface(Literal l, boolean abstractOnly){
-    var iface= decTypeName(l.name());
+  void generateInterface(Literal l, boolean abstractOnly, String place){
+    var iface= decTypeName(l.name(), place);
     var sb= new BytecodeLineFix(l.pos().fileName())
       .a("package _"+tools.pkgName()+";\n")
       .a("public interface "+iface+extendsClause(l)+"{\n");
-    for (var m : l.ms()){ emitTopMethod(sb, l, m, abstractOnly); }
+    for (var m : l.ms()){ emitTopMethod(sb, l, m, abstractOnly, place); }
     var hasInstance= !abstractOnly && hasInstance(l);
     if (hasInstance && implementsType(l, "base.FileLog", 0)){
       assert l.name().arity()==0;
@@ -106,14 +104,14 @@ public final class Backend{
   }
 
   String extendsClause(Literal lit){ return Join.of(
-    Stream.of(lit.cs().stream().map(c -> typeName(c.name())).distinct(), lit.onlyImmCapture().inner ? Stream.of("_base.OnlyImmCapture") : Stream.<String>of(), lit.infName() ? Stream.of("_base.InferredName") : Stream.<String>of()).flatMap(s -> s),
+    Stream.of(lit.cs().stream().map(c -> typeName(c.name())).distinct(), lit.onlyImmCapture().inner ? Stream.of("_base.OnlyImmCapture") : Stream.<String>of()).flatMap(s -> s),
     " extends ", ", ", "", ""
   );}
   String paramsSig(M m){ return Join.of(
     IntStream.range(0, m.xs().size()).mapToObj(i -> "Object p"+i),
     "(", ", ", ")", "()"
   );}
-  void emitTopMethod(BytecodeLineFix sb, Literal l, M m, boolean abstractOnly){
+  void emitTopMethod(BytecodeLineFix sb, Literal l, M m, boolean abstractOnly, String place){
     var jName= mangledMethodName(m.sig().rc(), m.sig().m());
     var o= m.sig().origin();
     if (!o.equals(l.name())){
@@ -122,11 +120,11 @@ public final class Backend{
     }
     sb.a("  default Object "+jName+paramsSig(m)+"{\n");
     if (abstractOnly || m.sig().abs()){
-      sb.a("    throw new AssertionError(\"Uncallable method: "+ifaceNameFor(l)+"."+jName+" on \"+this.getClass().getName());\n  }\n");
+      sb.a("    throw new AssertionError(\"Uncallable method: "+ifaceNameFor(l, place)+"."+jName+" on \"+this.getClass().getName());\n  }\n");
       return;
     }
-    tools.checks().checkTopMethod(m, decTypeName(l.name()), jName, hasInstance(l));
-    new ProduceBody(sb, this, l.thisName(), m).emitBody();
+    tools.checks().checkTopMethod(m, decTypeName(l.name(), place), jName, hasInstance(l));
+    new ProduceBody(sb, this, l.thisName(), m, place.isEmpty() ? decTypeName(l.name())+"$$$"+jName : place).emitBody();
   }
   private boolean clashes(Literal l, M m){
     var o= dec(m.sig().origin());
@@ -135,8 +133,8 @@ public final class Backend{
       .anyMatch(d -> d.ms().stream().anyMatch(mi -> mi.sig().origin().equals(d.name()) && mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())));
   }
   private Literal dec(TName n){ return LiteralDeclarations.from(n, local::get, tools.other()); }
-  String ifaceNameFor(Literal l){
-    if (!l.infName() || l.onlyImmCapture().inner){ return decTypeName(l.name()); }
+  String ifaceNameFor(Literal l, String place){
+    if (!l.infName() || l.onlyImmCapture().inner){ return decTypeName(l.name(), place); }
     if (l.cs().isEmpty()){ return "Object"; }
     return typeName(l.cs().getFirst().name());
   }
@@ -149,6 +147,11 @@ public final class Backend{
     return head+"$p"+k;
   }
   String decTypeName(TName n){ return encodeTrailingPrimes(n.simpleName())+"$"+caseTag(n.simpleName())+"$"+n.arity(); }
+  String decTypeName(TName n, String place){
+    var l= local.get(n);
+    return l != null && l.infName() ? place+"$$$"+decTypeName(n) : decTypeName(n);
+  }
+  String typeName(TName n, String place){ return "_"+n.pkgName()+"."+decTypeName(n, place); }
   String typeName(TName n){ return "_"+encodeTrailingPrimes(n.s())+"$"+caseTag(n.simpleName())+"$"+n.arity(); }
   static String caseTag(String s){
     var bits= Join.of(s.chars().filter(c -> ('A'<=c && c<='Z') || ('a'<=c && c<='z')).mapToObj(c -> c<'a' ? "1" : "0"), "", "", "", "");

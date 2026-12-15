@@ -13,7 +13,7 @@ import utils.Streams;
 
 import java.util.stream.Stream;
 
-record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m){
+record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String place){
   void emitBody(){
     if (!thisName.equals("_")){ sb.a("    var ").a(b.encodeTrailingPrimes(thisName)).a("$= this;\n"); }
     Streams.zipI(m.xs(), m.sig().ts())
@@ -29,7 +29,7 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m){
     if (!(t instanceof T.RCC rcc)){ return ""; }
     var n= rcc.c().name();
     var lit= n.pkgName().equals("base") && LiteralDeclarations.isPrimitiveLiteral(n.simpleName());
-    return "("+b.typeName(lit ? LiteralDeclarations.superLiteral(n) : n)+")";
+    return "("+b.typeName(lit ? LiteralDeclarations.superLiteral(n) : n, place)+")";
   }
   void emitE(E e){ switch (e){
     case X x -> sb.a(b.encodeTrailingPrimes(x.name())+"$");
@@ -61,20 +61,18 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m){
   private String castedReceiverExpr(E recv){ return recv instanceof Call c ? optCast(c.expectedRes().inner) : ""; }
   private static Stream<String> freeXs(E e){ return switch (e){
     case X x -> Stream.of(x.name());
-    case Literal l -> l.ms().stream().flatMap(mi -> mi.e().stream().flatMap(ProduceBody::freeXs).filter(x -> !x.equals(l.thisName()) && !mi.xs().contains(x)));
+    case Literal l -> l.ms().stream().flatMap(mi -> freeXs(l, mi));
     default -> e.children().flatMap(ProduceBody::freeXs);
   };}
+  private static Stream<String> freeXs(Literal l, M mi){ return mi.e().stream().flatMap(ProduceBody::freeXs).filter(x -> !x.equals(l.thisName()) && !mi.xs().contains(x)); }
   private void emitLit(Literal lit){
-    if (LiteralDeclarations.has(lit.cs(), LiteralDeclarations.captureFree)){
-      b.generateInterface(lit, false);
-      sb.a(b.decTypeName(lit.name())).a(".instance");
+    if (LiteralDeclarations.has(lit.cs(), LiteralDeclarations.captureFree) || freeXs(lit).findAny().isEmpty()){
+      b.generateInterface(lit, false, place);
+      sb.a(b.decTypeName(lit.name(), place)).a(".instance");
       return;
     }
-    if (!lit.infName() || lit.onlyImmCapture().inner){ b.generateInterface(lit, true); }
-    var single= freeXs(lit).findAny().isEmpty();
-    var slot= "Singletons.all["+b.singletons+"]";
-    if (single){ b.singletons += 1; sb.a("(("+b.ifaceNameFor(lit)+")("+slot+" != null ? "+slot+" : ("+slot+"= "); }
-    sb.a("new ").a(b.ifaceNameFor(lit)).a("(){");
+    if (!lit.infName() || lit.onlyImmCapture().inner){ b.generateInterface(lit, true, place); }
+    sb.a("new ").a(b.ifaceNameFor(lit, place)).a("(){");
     if (b.isRepr(lit)){
       sb.a("""
 volatile java.util.concurrent.ConcurrentHashMap<Object,Entry> _reprCache;
@@ -94,9 +92,8 @@ public void _reprCacheFlush(){ var m= _reprCache; if (m != null){ m.clear(); } }
       if (!m.sig().origin().equals(lit.name()) || m.sig().abs()){ continue; }
       var jName= b.mangledMethodName(m.sig().rc(), m.sig().m());
       sb.a("\n    public Object "+jName+b.paramsSig(m)+"{\n");
-      new ProduceBody(sb, b, lit.thisName(), m).emitBody();
+      new ProduceBody(sb, b, lit.thisName(), m, place).emitBody();
     }
     sb.a("\n}");
-    if (single){ sb.a(")))"); }
   }
 }

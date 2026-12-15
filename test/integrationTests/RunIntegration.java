@@ -861,6 +861,12 @@ Cases:{
     var got= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile).sorted().map(p -> p.getFileName()+(Fs.readUtf8(p).contains("_base.OnlyImmCapture") ? " only imm" : "")).toList());
     utils.Err.strCmp("""
 AnyX$p$1.java
+Cases$1c$0$$$imm$immLocal$0$$$_ACase$1k$0.java only imm
+Cases$1c$0$$$imm$immLocal$0$$$_BCase$1k$0.java only imm
+Cases$1c$0$$$imm$immLocal$0$$$_CCase$1k$0.java only imm
+Cases$1c$0$$$imm$lambda$1$$$_GCase$1k$0.java only imm
+Cases$1c$0$$$imm$mutLocal$0$$$_DCase$1k$0.java only imm
+Cases$1c$0$$$imm$mutLocal$0$$$_FCase$1k$0.java only imm
 Cases$1c$0.java
 Free$o$0.java only imm
 ImmLocal$b4$0.java only imm
@@ -872,13 +878,6 @@ MutLocal$b4$0.java
 MutThis$5k$0.java
 NoCapture$n4$0.java only imm
 ReadParam$ls$0.java
-Singletons.java
-_ACase$1k$0.java only imm
-_BCase$1k$0.java only imm
-_CCase$1k$0.java only imm
-_DCase$1k$0.java only imm
-_FCase$1k$0.java only imm
-_GCase$1k$0.java only imm
 """, Join.of(got, "", "\n", "\n"));
   }
   @Test void twoFileLogsWhoseNamesDifferOnlyByCaseWriteToFilesThatDifferNotOnlyByCase(@TempDir Path tmp){
@@ -1294,12 +1293,12 @@ imm Run#(_) error line: 11 in file _p/_rank_app.fear
 imm A02InferredLambda.main(_) error line: 20 in file _p/_rank_app.fear
 boom
 imm Foo.go error line: 10 in file _p/_rank_app.fear
-imm A03NamedLambda.main(_) error line: 21 in file _p/_rank_app.fear
+mut Go# error line: 21 in file _p/_rank_app.fear
 imm Run#(_) error line: 11 in file _p/_rank_app.fear
 imm A03NamedLambda.main(_) error line: 21 in file _p/_rank_app.fear
 boom
 imm Foo.go error line: 10 in file _p/_rank_app.fear
-imm Mk.mk error line: 13 in file _p/_rank_app.fear
+imm Bar.z error line: 13 in file _p/_rank_app.fear
 imm A04NamedLiteralInMethod.main(_) error line: 22 in file _p/_rank_app.fear
 boom
 imm Foo.go error line: 10 in file _p/_rank_app.fear
@@ -1345,6 +1344,7 @@ imm Foo.go error line: 10 in file _p/_rank_app.fear
 imm A12Block.main(_) error line: 32 in file _p/_rank_app.fear
 boomNat
 imm Foo.nat error line: 10 in file _p/_rank_app.fear
+imm A13CacheFunction.main(_) error line: 36 in file _p/_rank_app.fear
 imm Cache#(_) error line: [###] in file caching.fear
 imm A13CacheFunction.main(_) error line: 36 in file _p/_rank_app.fear
 """, coordinator(root).main(root, stLib));
@@ -5485,7 +5485,7 @@ A:Main{s->base.Debug#(`hi`)}
   static Path out(Path root, String file){ return root.resolve(Coordinator.outDir).resolve(file); }
   static Optional<UserError> compileWith(Coordinator c, Path root, Coordinator.TakeFreeExtension take){ return c.compile(root, stLib, "root", take); }
   static MainsInfo.Main onlyMain(MainsInfo info){ return OneOr.of("one main", info.mains().values().stream()); }
-  @Test void aLiteralCapturingNoBindingIsCompiledToOneObject(@TempDir Path tmp) throws Exception{
+  @Test void aLiteralCapturingNoBindingIsCompiledToOneObject(@TempDir Path tmp){
     var root= tmp.resolve("root");
     UserError.root = root;
     FsDsl.materialize(root, """
@@ -5494,15 +5494,15 @@ iii
 use base.Main as Main;
 use base.F as F;
 use base.Str as Str;
-A:Main{s->base.Debug#(B.k(`hi`)#(B.same#(`ho`)))}
-B:{ .same: F[Str,Str] -> {x -> x}; .k(y: Str): F[Str,Str] -> {x -> y}; }
+A:Main{s->base.Debug#(B.k(`hi`)#(B.same#(B.c.n)))}
+B:{ .same: F[Str,Str] -> {x -> x}; .k(y: Str): F[Str,Str] -> {x -> y}; .c: C -> {.n -> `c`}; }
+C:{ mut .m: Str; .n: Str; }
 """);
     compile(coordinator(root), root);
-    try (var l= new java.net.URLClassLoader(new java.net.URL[]{out(root, "_p.jar").toUri().toURL()}, null)){
-      var f= l.loadClass("_p.Singletons").getDeclaredField("all");
-      f.setAccessible(true);
-      assertEquals(1, ((Object[])f.get(null)).length);
-    }
+    var singletons= Fs.of(() -> { try (var z= new java.util.zip.ZipFile(out(root, "_p.jar").toFile())){
+      return z.stream().map(e -> e.getName()).filter(n -> n.endsWith("$_Instance.class")).sorted().toList();
+    }});
+    assertEquals(List.of("_p/A$3$0$_Instance.class", "_p/B$3$0$$$imm$c$0$$$_CB$7$0$_Instance.class", "_p/B$3$0$$$imm$same$0$$$_AB$7$0$_Instance.class", "_p/B$3$0$_Instance.class"), singletons);
   }
   @Test void aCompileLeavesItsUnfinishedFileUntilFinish(@TempDir Path tmp){
     var root= helloProject(tmp);
