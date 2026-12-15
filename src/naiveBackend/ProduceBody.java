@@ -11,6 +11,8 @@ import core.T;
 import utils.Range;
 import utils.Streams;
 
+import java.util.stream.Stream;
+
 record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m){
   void emitBody(){
     if (!thisName.equals("_")){ sb.a("    var ").a(b.encodeTrailingPrimes(thisName)).a("$= this;\n"); }
@@ -57,6 +59,11 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m){
     sb.a(")");//CHECK THIS: I think this is enough to make sure that there is never two fearless method calls on the same java line (possibly even overkill?)
   }
   private String castedReceiverExpr(E recv){ return recv instanceof Call c ? optCast(c.expectedRes().inner) : ""; }
+  private static Stream<String> freeXs(E e){ return switch (e){
+    case X x -> Stream.of(x.name());
+    case Literal l -> l.ms().stream().flatMap(mi -> mi.e().stream().flatMap(ProduceBody::freeXs).filter(x -> !x.equals(l.thisName()) && !mi.xs().contains(x)));
+    default -> e.children().flatMap(ProduceBody::freeXs);
+  };}
   private void emitLit(Literal lit){
     if (LiteralDeclarations.has(lit.cs(), LiteralDeclarations.captureFree)){
       b.generateInterface(lit, false);
@@ -64,6 +71,9 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m){
       return;
     }
     if (!lit.infName() || lit.onlyImmCapture().inner){ b.generateInterface(lit, true); }
+    var single= freeXs(lit).findAny().isEmpty();
+    var slot= "Singletons.all["+b.singletons+"]";
+    if (single){ b.singletons += 1; sb.a("(("+b.ifaceNameFor(lit)+")("+slot+" != null ? "+slot+" : ("+slot+"= "); }
     sb.a("new ").a(b.ifaceNameFor(lit)).a("(){");
     if (b.isRepr(lit)){
       sb.a("""
@@ -87,5 +97,6 @@ public void _reprCacheFlush(){ var m= _reprCache; if (m != null){ m.clear(); } }
       new ProduceBody(sb, b, lit.thisName(), m).emitBody();
     }
     sb.a("\n}");
+    if (single){ sb.a(")))"); }
   }
 }

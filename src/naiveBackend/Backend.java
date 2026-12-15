@@ -35,6 +35,7 @@ public final class Backend{
   final TreeMap<String,String> mains= new TreeMap<>();
   final TreeMap<String,String> defaultIcons= new TreeMap<>();
   final Map<TName,Literal> local;
+  int singletons= 0;
   public Backend(Path out, BackendTools tools){
     assert Require.nonNull(out, tools);
     this.out= out;
@@ -46,6 +47,7 @@ public final class Backend{
     Fs.cleanDir(out);
     for (var d : tools.decs()){ generateInterface(d, false); tools.checks().checkFileReplacement(d, decTypeName(d.name())); }
     writeMainJava();
+    Fs.writeUtf8(out.resolve("Singletons.java"), "package _"+tools.pkgName()+";\n\nfinal class Singletons{ static final Object[] all= new Object["+singletons+"]; }\n");
     return this::fix;
   }
   void fix(Path classesDir){

@@ -872,6 +872,7 @@ MutLocal$b4$0.java
 MutThis$5k$0.java
 NoCapture$n4$0.java only imm
 ReadParam$ls$0.java
+Singletons.java
 _ACase$1k$0.java only imm
 _BCase$1k$0.java only imm
 _CCase$1k$0.java only imm
@@ -5484,6 +5485,25 @@ A:Main{s->base.Debug#(`hi`)}
   static Path out(Path root, String file){ return root.resolve(Coordinator.outDir).resolve(file); }
   static Optional<UserError> compileWith(Coordinator c, Path root, Coordinator.TakeFreeExtension take){ return c.compile(root, stLib, "root", take); }
   static MainsInfo.Main onlyMain(MainsInfo info){ return OneOr.of("one main", info.mains().values().stream()); }
+  @Test void aLiteralCapturingNoBindingIsCompiledToOneObject(@TempDir Path tmp) throws Exception{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app999.fear
+iii
+use base.Main as Main;
+use base.F as F;
+use base.Str as Str;
+A:Main{s->base.Debug#(B.k(`hi`)#(B.same#(`ho`)))}
+B:{ .same: F[Str,Str] -> {x -> x}; .k(y: Str): F[Str,Str] -> {x -> y}; }
+""");
+    compile(coordinator(root), root);
+    try (var l= new java.net.URLClassLoader(new java.net.URL[]{out(root, "_p.jar").toUri().toURL()}, null)){
+      var f= l.loadClass("_p.Singletons").getDeclaredField("all");
+      f.setAccessible(true);
+      assertEquals(1, ((Object[])f.get(null)).length);
+    }
+  }
   @Test void aCompileLeavesItsUnfinishedFileUntilFinish(@TempDir Path tmp){
     var root= helloProject(tmp);
     var c= coordinator(root);
