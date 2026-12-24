@@ -228,6 +228,29 @@ Parameter "r" can observe mutation;
 thus it cannot be captured in the "imm" object literal instance of "base.F[mutH Var[Nat],Nat]" (line 4).
 [###]""", ex.getMessage());
   }
+  @Test void theMutatorOfAnIsoPodCannotOpenTheIsoPod(@TempDir Path tmp){ isoPodOpenedBy(tmp, "mutate", "mutH", "Mutator"); }
+  @Test void theViewerOfAnIsoPodCannotOpenTheIsoPod(@TempDir Path tmp){ isoPodOpenedBy(tmp, "peek", "readH", "Viewer"); }
+  private void isoPodOpenedBy(Path tmp, String method, String rc, String function){
+    var root= unitTestsProject(tmp, """
+use base.IsoPod as IsoPod;
+use base.Var as Var;
+use base.Nat as Nat;
+Attack: {
+  #(p: mut IsoPod[Var[Nat]]): Nat -> p.%s{.some x -> this.with(x, p.open); .empty -> 0};
+  .with(x: %s Var[Nat], y: Var[Nat]): Nat -> y.get;
+  }
+""".formatted(method, rc));
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+While inspecting method "base.Iso%s[Var[Nat],Nat].some(_)" (line 5) > method "Attack#(_)" (line 5)
+This call to the "mut" method "IsoPod[_].open" cannot typecheck.
+The receiver (the expression before the method name) has capability "read".
+This call requires a receiver with capability "mut" or "iso".
+Capturing changes the type of parameter "p":
+- "mut IsoPod[Var[Nat]]" becomes "read IsoPod[Var[Nat]]" inside the "read" method ".some(_)" (line 5).
+[###]""".formatted(function), ex.getMessage());
+  }
   @Test void aTestDeclaredInsideASuiteIsReportedByItsName(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.UnitTests as UnitTests;
