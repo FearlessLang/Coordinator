@@ -251,6 +251,33 @@ Capturing changes the type of parameter "p":
 - "mut IsoPod[Var[Nat]]" becomes "read IsoPod[Var[Nat]]" inside the "read" method ".some(_)" (line 5).
 [###]""".formatted(function), ex.getMessage());
   }
+  @Test void aReadListOfImmElementsTakesNoReadElement(@TempDir Path tmp){
+    readElementRejected(tmp.resolve("left"), "(xs <+ v).getFirst");
+    readElementRejected(tmp.resolve("right"), "(xs +> v).getLast");
+    readElementRejected(tmp.resolve("with"), "xs.with(0, v).getFirst");
+    readElementRejected(tmp.resolve("with_also"), "xs.withAlso(0, v).getFirst");
+    readElementRejected(tmp.resolve("single"), "Lists.singletonRead[Var[Nat]](v).getFirst");
+  }
+  @Test void aReadMapOfImmElementsTakesNoReadElement(@TempDir Path tmp){
+    readElementRejected(tmp.resolve("with"), "m.with(0, v).get 0");
+    readElementRejected(tmp.resolve("single"), "Maps.singletonRead[Nat,Nat,Var[Nat]]({::}, 0, v).get 0");
+  }
+  private void readElementRejected(Path tmp, String expression){
+    var root= unitTestsProject(tmp, """
+use base.List as List;
+use base.Lists as Lists;
+use base.Map as Map;
+use base.Maps as Maps;
+use base.Var as Var;
+use base.Nat as Nat;
+ToImm: {#(xs: read List[Var[Nat]], m: read Map[Nat,Var[Nat]], v: read Var[Nat]): Var[Nat] -> %s}
+""".formatted(expression));
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+Parameter "v" has type "read Var[Nat]" instead of a subtype of "imm Var[Nat]".
+[###]""", ex.getMessage());
+  }
   @Test void aTestDeclaredInsideASuiteIsReportedByItsName(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.UnitTests as UnitTests;
