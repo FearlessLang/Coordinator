@@ -34,6 +34,7 @@ public final class Backend{
   final HashMap<String,BytecodeLineFix> fixers= new HashMap<>();
   final TreeMap<String,String> mains= new TreeMap<>();
   final TreeMap<String,String> defaultIcons= new TreeMap<>();
+  final TreeMap<String,String> reachedByName= new TreeMap<>();
   final Map<TName,Literal> local;
   public Backend(Path out, BackendTools tools){
     assert Require.nonNull(out, tools);
@@ -77,6 +78,7 @@ public final class Backend{
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+"}\n"+cacheField(l)); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
     if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
+    if (hasInstance && Stream.of(LiteralDeclarations.infoMain, LiteralDeclarations.attenuator).anyMatch(n -> LiteralDeclarations.has(l.cs(), n))){ reachedByName.put(l.name().s(), iface); }
     fixers.put(iface, sb);
   }
   String nameMethod(Literal l, String modifier){
@@ -175,7 +177,9 @@ public final class Backend{
     mains.forEach((n,iface) -> sb
       .append("    if (n.equals(\"").append(n).append("\")){ _base._FluentGUI.startMain(n, ").append(defaultIcons.get(n)).append(".instance); return _base.Util.topLevel(()->")
       .append(iface).append(".instance.imm$main$1(").append(typeName(new TName("base._CapProcess", 0, Pos.unknown))).append(".system())); }\n"));
-    sb.append("    throw new AssertionError(\"No main called \"+n+\" in package ").append(tools.pkgName()).append("\");\n  }\n}\n");
+    sb.append("    throw new AssertionError(\"No main called \"+n+\" in package ").append(tools.pkgName()).append("\");\n  }\n  public static Object instance(String n){\n");
+    reachedByName.forEach((n,iface) -> sb.append("    if (n.equals(\"").append(n).append("\")){ return ").append(iface).append(".instance; }\n"));
+    sb.append("    throw new AssertionError(\"No type called \"+n);\n  }\n}\n");
     Fs.writeUtf8(out.resolve("Main.java"), sb.toString());
   }
   static String assetLiteral(SourceOracleWithAutoload.Triple t){
