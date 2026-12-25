@@ -1057,4 +1057,20 @@ B[Foo':imm]:{ .m(x: Foo'): Foo -> Foo; }
 """).html();
     utils.Err.strCmp("[###]<span class=\"sig\">.m(x:Foo'):<a href=\"#type-p_2e_Foo-0\">Foo</a></span>[###]", html);
   }
+  @Test void aTypeExtendingATypeDeclaredInsideAMethodShowsTheInheritedMethod(@TempDir Path tmp){
+    var base= compiled("base", "CaptureFree:{}\n", OtherPackages.empty());
+    var docs= docs(tmp, OtherPackages.start(Map.of(), base, 0L), a+"""
+Maker:{ .make: A -> Inner: base.CaptureFree{ .m[X](x: X): A -> A }.m(this) }
+Heir:Inner{}
+""");
+    utils.Err.strCmp("""
+[###]
+Heir : Inner, CaptureFree
+\t.m[X:imm](X):A
+    from: Inner.m
+
+Inner : CaptureFree
+\t.m[X:imm](x:X):A
+[###]""", docs.text());
+  }
 }
