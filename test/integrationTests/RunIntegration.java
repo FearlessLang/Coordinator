@@ -251,6 +251,25 @@ Capturing changes the type of parameter "p":
 - "mut IsoPod[Var[Nat]]" becomes "read IsoPod[Var[Nat]]" inside the "read" method ".some(_)" (line 5).
 [###]""".formatted(function), ex.getMessage());
   }
+  @Test void aProgramCannotImplementIsoPod(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.IsoPod as IsoPod;
+use base.Var as Var;
+use base.Nat as Nat;
+Shares: { #(v: mut Var[Nat]): mut IsoPod[Var[Nat]] -> {
+  .isClosed -> base.True;
+  .peek f -> f.some v;
+  .open -> base.Error.msg "open";
+  .mutate f -> f.some v;
+  } }
+""");
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+Object literal instance of "IsoPod[_]" implements sealed type "IsoPod[_]".
+Sealed types can only be implemented in their own package.
+[###]""", ex.getMessage());
+  }
   @Test void aTestDeclaredInsideASuiteIsReportedByItsName(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.UnitTests as UnitTests;
