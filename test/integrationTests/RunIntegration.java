@@ -422,6 +422,17 @@ failing terminated: the failing main throws
 starter ends
 """, main(freshIntegrationRoot("testProcessAttenuation"), List.of("-DfearlessAttenuators=base.NoManager")));
   }
+  @Test void everyAttenuatorOfTheManifestCanBeAppliedByItsName(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.SystemAttenuator as SystemAttenuator;
+Made: { #: SystemAttenuator -> {u -> base.NoManager#u} }
+App: Main { s -> s.out.println(s.try#(s.iso.close, {t -> t.manager}).run{.ok _ -> "ok"; .info i -> (i.getMap.get "info").getMsg}) }
+""");
+    compile(coordinator(root), root);
+    var name= OneOr.of("Expected one attenuator in p", mains(coordinator(root), root).attenuators().stream().filter(n -> n.startsWith("p.")));
+    utils.Err.strCmp("NoManager: System.manager is revoked.\n", main(root, List.of("-DfearlessAttenuators="+name)));
+  }
   @Test void aProcessTerminatedRightAfterItsStartLeavesOnlyItsOutput(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
