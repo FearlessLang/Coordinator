@@ -3422,6 +3422,29 @@ App:Main{s->Debug#(C.m)}
 """);
     utils.Err.strCmp("1\n", coordinator(root).main(root, stLib));
   }
+  @Test void aConcreteMethodInheritedByASupertypeImplementsTheAbstractMethodOfAnotherSupertype(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Nat as Nat;
+use base.Debug as Debug;
+Shape:{ .m: Nat }
+Base:{ .m: Nat -> 1 }
+Extra1:{}
+Extra2:{}
+Mid:Base,Extra1,Extra2{}
+Both:Shape,Mid{}
+Direct:Shape,Base{}
+MidDirect:Mid,Direct{}
+DirectMid:Direct,Mid{}
+BothDirect:Both,Direct{}
+Deep:Shape,MidDirect{}
+Two:Mid{ .m -> 2 }
+ShapeTwo:Shape,Mid,Two{}
+Mk:{ .mk(k: Nat): Shape -> Captures:Shape,Mid{ .k: Nat -> k } }
+App:Main{s->Debug#(Both.m.str+(MidDirect.m)+(DirectMid.m)+(BothDirect.m)+(Deep.m)+(Mk.mk(3).m)+(ShapeTwo.m))}
+""");
+    utils.Err.strCmp("1111112\n", main(root, List.of()));
+  }
   @Test void anAbstractTypeInheritsTheNameOfTwoNamedSupertypes(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
