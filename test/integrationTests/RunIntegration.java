@@ -3483,6 +3483,51 @@ App:Main{s->Debug#(D.x)}
 """);
     utils.Err.strCmp("3\n", coordinator(root).main(root, stLib));
   }
+  @Test void aTypeInheritsTheLogOfAnAbstractTypeWithTwoFileLogSupertypes(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.FileLog as FileLog;
+use base.Str as Str;
+A:FileLog{}
+B:FileLog{}
+C:A,B{ .x: Str }
+D:C{ .x -> "logged by D" }
+App:Main{s->D.log(D.x)}
+""");
+    main(root, List.of());
+    var logs= root.resolve(".out", "logs", "_p");
+    assertEquals(theOneLogFile(logs, "d$"), theOneLogFile(logs, ""));
+    utils.Err.strCmp("[###] logged by D\n", Fs.readUtf8(theOneLogFile(logs, "d$")));
+  }
+  @Test void aSubtypeOfAnAbstractTypeWithTwoCacheSupertypesHasACacheOfItsOwn(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Debug as Debug;
+use base.Nat as Nat;
+use base.Cache as Cache;
+use base.CacheF as CacheF;
+A:CacheF[Nat]{ # -> Block#(Debug#("a"), 1) }
+B:CacheF[Nat]{ # -> Block#(Debug#("b"), 2) }
+C:A,B{ # -> Block#(Debug#("c"), this.x); .x: Nat }
+D:C{ .x -> 3 }
+App:Main{s->Block#
+  .do{ Debug#(Cache#(A)) }
+  .do{ Debug#(Cache#(D)) }
+  .do{ Debug#(Cache#(A)) }
+  .do{ Debug#(Cache#(D)) }
+  .done
+  }
+""");
+    utils.Err.strCmp("""
+a
+1
+c
+3
+1
+3
+""", main(root, List.of()));
+  }
   @Test void aTypeCannotImplementTwoCaches(@TempDir Path tmp){
     var root= tmp.resolve("root");
     UserError.root = root;

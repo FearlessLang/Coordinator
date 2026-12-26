@@ -65,6 +65,7 @@ public final class Backend{
       .a("public interface "+iface+extendsClause(l)+"{\n");
     for (var m : l.ms()){ emitTopMethod(sb, l, m, abstractOnly, place); }
     var hasInstance= !abstractOnly && hasInstance(l);
+    if (!hasInstance && implementsType(l, "base.FileLog", 0)){ sb.a("  _base.AppLog _log();\n"); }
     if (hasInstance && implementsType(l, "base.FileLog", 0)){
       assert l.name().arity()==0;
       sb.a("  _base.AppLog _appLog= _base.AppLog.open(java.nio.file.Path.of(\".out\",\"logs\",\"_"+tools.pkgName()+"\",\""+Fs.fileNameOfType(l.name().simpleName()).orElseThrow()+".log\"), false);\n  default _base.AppLog _log(){ return _appLog; }\n");
@@ -73,7 +74,7 @@ public final class Backend{
       sb.a("  Object _reprCacheGet(Object k, java.util.function.Supplier<Object> f, long time);\n");
       sb.a("  void _reprCacheFlush();\n");
     }
-    if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+"}\n"+cacheField(l)); }
+    if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+cacheField(l)+"}\n"); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
     if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
     fixers.put(iface, sb);
@@ -89,7 +90,7 @@ public final class Backend{
   private static String cacheField(Literal l){
     for (int shape : Range.of(0, 3)){
       var t= "_base.Cache"+shape;
-      if (implementsType(l, "base.CacheF", shape+1) || implementsType(l, "base.CacheMemo", shape+1)){ return "  "+t+" _cache= new "+t+"(1, instance);\n  default "+t+" _cache"+shape+"(){ return _cache; }\n"; }
+      if (implementsType(l, "base.CacheF", shape+1) || implementsType(l, "base.CacheMemo", shape+1)){ return " final "+t+" _cache= new "+t+"(1, this); public "+t+" _cache"+shape+"(){ return _cache; }"; }
     }
     return "";
   }
