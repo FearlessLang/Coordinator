@@ -73,7 +73,6 @@ public final class Backend{
       sb.a("  Object _reprCacheGet(Object k, java.util.function.Supplier<Object> f, long time);\n");
       sb.a("  void _reprCacheFlush();\n");
     }
-    if (!abstractOnly){ sb.a(nameMethod(l, "default")); }
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+"}\n"+cacheField(l)); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
     if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
@@ -114,6 +113,7 @@ public final class Backend{
   void emitTopMethod(BytecodeLineFix sb, Literal l, M m, boolean abstractOnly, String place){
     var jName= mangledMethodName(m.sig().rc(), m.sig().m());
     var o= m.sig().origin();
+    if (o.s().equals("base.Named")){ sb.a(nameMethod(l, "default")); return; }
     if (!o.equals(l.name())){
       if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(o)+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
       return;
