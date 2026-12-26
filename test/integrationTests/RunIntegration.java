@@ -3439,6 +3439,33 @@ App:Main{s->Debug#(D.name)}
 """);
     utils.Err.strCmp("p.D\n", coordinator(root).main(root, stLib));
   }
+  @Test void aLiteralCapturingAVariableHasItsOwnNameUnderTwoNamedSupertypes(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Nat as Nat;
+use base.Debug as Debug;
+use base.Named as Named;
+A:Named{}
+B:Named{}
+Mk:{ .mk(k: Nat): Named -> Bar:A,B{ .k: Nat -> k } }
+App:Main{s->Debug#(Mk.mk(1).name)}
+""");
+    utils.Err.strCmp("p.Bar\n", main(root, List.of()));
+  }
+  @Test void theNameOfNamedImplementsTheAbstractNameOfAnotherSupertype(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Nat as Nat;
+use base.Str as Str;
+use base.Debug as Debug;
+use base.Named as Named;
+HasName:{ read .name: Str }
+Both:HasName,Named{}
+Mk:{ .mk(k: Nat): HasName -> Bar:Named,HasName{ .k: Nat -> k } }
+App:Main{s->Debug#(Both.name+" "+(Mk.mk(1).name))}
+""");
+    utils.Err.strCmp("p.Both p.Bar\n", main(root, List.of()));
+  }
   @Test void anAbstractTypeInheritsTheLogOfTwoInMemoryLogSupertypes(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
