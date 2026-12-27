@@ -2144,7 +2144,7 @@ void main(String[] args) throws Exception{
   if (verb.equals("Terminate") && args[1].endsWith(")")){ return; }
   if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); Thread.sleep(60000); return; }
   if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
-  var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo", "Extensions", "Openers").contains(verb);
+  var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo").contains(verb);
   out.print("\\0Applied\\n\\0"+(info ? "\\""+verb+"\\"" : ""));
 """);
     var base16= "Base16:"+HexFormat.of().withUpperCase().formatHex(tmp.toAbsolutePath().toString().getBytes(Fs.isWindows() ? UTF_16LE : UTF_8));
@@ -2171,8 +2171,7 @@ Run Name(hello) hello.A %1$s
 DeleteCache Name(hello)
 Packages Name(hello)
 PackageInfo Name(hello) base
-Extensions
-Openers %1$s
+Open %1$s
 RefreshCache
 Follow Name(hello)
 Changes
@@ -2298,12 +2297,12 @@ Test:{ #: I -> I: Main, Shortcut[IconsFoo]{s->base.Debug#(`i`)} }
 --- _col.info
 {
   "mains": {
-    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp810"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
+    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
     "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "htm", "htm"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp720"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile720"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp331"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
+    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
+    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp2"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
     "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp042", "fapp042"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp552"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
+    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
     "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["base.IconsConflict", "icons/conflict.png", "", "", "b", "b"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.png", "", "", "", ""]]]
   },
   "attenuators": [],
@@ -2589,7 +2588,7 @@ Type declaration "A" implements `Shortcut[IconsFoo,"bar"]`.
 "bar" is not a shortcut extension:
 a shortcut file only starts its main,
 so it must not look like a document of another program or a file of the project.
-A shortcut extension is "fapp" followed by three digits, like "fapp042";
+A shortcut extension is "fapp" followed by digits, like "fapp42";
 or implement "Shortcut[_]" to let the Fearless manager choose one.
 Error 7 WellFormedness"""); }
   @Test void aShortcutOfAFfileExtensionIsRefused(@TempDir Path tmp) throws Exception{ claimRefused(tmp, """
@@ -2605,23 +2604,23 @@ Type declaration "A" implements `Shortcut[IconsFoo,"ffile042"]`.
 "ffile042" is not a shortcut extension:
 a shortcut file only starts its main,
 so it must not look like a document of another program or a file of the project.
-A shortcut extension is "fapp" followed by three digits, like "fapp042";
+A shortcut extension is "fapp" followed by digits, like "fapp42";
 or implement "Shortcut[_]" to let the Fearless manager choose one.
 Error 7 WellFormedness"""); }
-  @Test void aShortcutOfAFourDigitFappExtensionIsRefused(@TempDir Path tmp) throws Exception{ claimRefused(tmp, """
-A:Main,Shortcut[IconsFoo,"fapp0420"]{}
+  @Test void aShortcutOfAFappExtensionWithALetterIsRefused(@TempDir Path tmp) throws Exception{ claimRefused(tmp, """
+A:Main,Shortcut[IconsFoo,"fapp042x"]{}
 """, """
 In file: fear:/_col/_rank_app.fear
 
-004| A:Main,Shortcut[IconsFoo,"fapp0420"]{}
+004| A:Main,Shortcut[IconsFoo,"fapp042x"]{}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 While inspecting type declaration "A"
-Type declaration "A" implements `Shortcut[IconsFoo,"fapp0420"]`.
-"fapp0420" is not a shortcut extension:
+Type declaration "A" implements `Shortcut[IconsFoo,"fapp042x"]`.
+"fapp042x" is not a shortcut extension:
 a shortcut file only starts its main,
 so it must not look like a document of another program or a file of the project.
-A shortcut extension is "fapp" followed by three digits, like "fapp042";
+A shortcut extension is "fapp" followed by digits, like "fapp42";
 or implement "Shortcut[_]" to let the Fearless manager choose one.
 Error 7 WellFormedness"""); }
   @Test void anOpenWithNeverClaimsAFappExtension(@TempDir Path tmp) throws Exception{ claimRefused(tmp, """
@@ -2635,9 +2634,9 @@ In file: fear:/_col/_rank_app.fear
 While inspecting type declaration "A"
 Type declaration "A" implements `OpenWith[IconsFoo,"fapp042"]`.
 "fapp042" is a shortcut extension:
-"fapp" followed by three digits names the shortcut files of the Fearless manager.
-Use an extension of the form "ffile" followed by three digits, like "ffile042",
-or a system extension, like "htm";
+"fapp" followed by digits names the shortcut files of the Fearless manager.
+Use an extension of the form "ffile" followed by digits, like "ffile42",
+or a system extension, like "log";
 or implement "OpenWith[_]" to let the Fearless manager choose one.
 Error 7 WellFormedness"""); }
   @Test void aCompilationFailingAfterTheFrontendKeepsTheOldDocumentation(@TempDir Path tmp) throws Exception{
@@ -2839,7 +2838,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp504"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile074"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", ""]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile0"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2883,7 +2882,7 @@ B:Main{s->base.Debug#(`b`)}
 --- _a.info
 {
   "mains": {
-    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile614"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["a.IconsA", "_a/icons/a.png", "", "", "", ""]]]
+    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["a.IconsA", "_a/icons/a.png", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3129,7 +3128,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile074"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
+    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3183,7 +3182,7 @@ not read by the compiler
 --- _mid.info
 {
   "mains": {
-    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile972"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
+    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3274,7 +3273,7 @@ Foo:Opener, Other, Shortcut[base.IconsConflict,"fapp042"], OpenWith[IconsFoo]{s-
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp720"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile720"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -5756,27 +5755,15 @@ Foo:Main, OpenWith[IconsFoo], Shortcut[IconsFoo], Shortcut[base.IconsConflict,`f
     var c= coordinator(root);
     assertEquals(Optional.empty(), compileWith(c, root));
     assertEquals(List.of("", ""), extensions(onlyMain(mains(c, root))));
-    var taken= java.util.stream.IntStream.range(0, 999).mapToObj(i -> "fapp%03d".formatted(i)).collect(Collectors.toSet());
-    c.chooseExtensions(root, taken);
+    c.chooseExtensions(root, Set.of("fapp0", "fapp1", "fapp3", "ffile1"));
     var chosen= extensions(onlyMain(mains(c, root)));
-    assertEquals("fapp999", chosen.get(0));
-    assertTrue(chosen.get(1).matches("ffile[0-9]{3}"));
+    assertEquals(List.of("fapp2", "ffile0"), chosen);
     assertTrue(compiled(root));
     touch(root.resolve("_col", "_rank_app.fear"));
     assertEquals(Optional.empty(), compileWith(c, root));
     assertEquals(chosen, extensions(onlyMain(mains(c, root))));
     c.chooseExtensions(root, Set.of());
     assertEquals(chosen, extensions(onlyMain(mains(c, root))));
-  }
-  @Test void noFreeExtensionIsAnError(@TempDir Path tmp) throws IOException{
-    var root= claimsProject(tmp, """
-Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
-""");
-    var c= coordinator(root);
-    c.compile(root, stLib, "code");
-    var taken= java.util.stream.IntStream.range(0, 1000).mapToObj(i -> "ffile%03d".formatted(i)).collect(Collectors.toSet());
-    var error= assertThrows(UserError.class, () -> c.chooseExtensions(root, taken));
-    utils.Err.strCmp("No free extension is left for [###] of main [###]:\nall the 1000 extensions \"ffile000\" to \"ffile999\" are used by the projects of this manager.[###]", error.getMessage());
   }
   void anIconIsRefused(Path tmp, byte[] icon, String expected) throws IOException{
     var root= claimsProject(tmp, """

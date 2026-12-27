@@ -13,7 +13,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -209,16 +208,11 @@ final class Project{
     var used= new HashSet<>(taken);
     for (var info : infoFiles(folder.resolve(Coordinator.outDir))){
       var manifest= api(info).orElseThrow().manifest();
-      var chosen= manifest.withExtensions((main, shortcut, claim) -> claim.extension().isEmpty() ? free(name(folder), main, shortcut, claim, used) : claim.extension());
+      var chosen= manifest.withExtensions((_, shortcut, claim) -> claim.extension().isEmpty() ? free(shortcut ? "fapp" : "ffile", used) : claim.extension());
       if (!chosen.equals(manifest)){ replace(info, OutputHelper.withManifest(OutputHelper.read(info).orElseThrow(), chosen)); }
     }
   }
-  private static String free(String projectName, String main, boolean shortcut, MainsInfo.Claim claim, Set<String> used){
-    var prefix= shortcut ? "fapp" : "ffile";
-    var firstNumber= Math.floorMod((projectName+"::"+main+"::"+claim.icon()).hashCode(), 1000);
-    return IntStream.range(0, 1000).mapToObj(i -> prefix+String.format(Locale.ROOT, "%03d", (firstNumber+i)%1000)).filter(used::add).findFirst()
-      .orElseThrow(() -> Report.noFreeExtension(main, shortcut, claim.icon()));
-  }
+  private static String free(String prefix, Set<String> used){ return IntStream.iterate(0, i -> i+1).mapToObj(i -> prefix+i).filter(used::add).findFirst().orElseThrow(); }
   private static final byte[] pngHead= {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
   /// the error of a refused icon names the kind and the claim of the icon as the source writes the claim
   private static UserError refused(String main, MainsInfo.Main m, MainsInfo.Claim icon, String problem){
