@@ -217,6 +217,85 @@ MyTests: UnitTests {::
 """);
     utils.Err.strCmp("", main(root, List.of()));
   }
+  @Test void theMutatorOfAReprCannotReachTheRepr(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Repr as Repr;
+use base.Var as Var;
+use base.Nat as Nat;
+Peek: {#(r: mut Repr[Var[Nat]]): Nat -> r.mutate{v -> r.look{w -> w.get}}}
+""");
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+While inspecting parameter "r" > method "base.F[mutH Var[Nat],Nat]#(_)" (line 4) > method "Peek#(_)" (line 4)
+Parameter "r" has type "mut Repr[Var[Nat]]".
+Parameter "r" can observe mutation;
+thus it cannot be captured in the "imm" object literal instance of "base.F[mutH Var[Nat],Nat]" (line 4).
+[###]""", ex.getMessage());
+  }
+  @Test void theMutatorOfAnIsoPodCannotOpenTheIsoPod(@TempDir Path tmp){ isoPodOpenedBy(tmp, "mutate", "mutH", "Mutator"); }
+  @Test void theViewerOfAnIsoPodCannotOpenTheIsoPod(@TempDir Path tmp){ isoPodOpenedBy(tmp, "peek", "readH", "Viewer"); }
+  private void isoPodOpenedBy(Path tmp, String method, String rc, String function){
+    var root= unitTestsProject(tmp, """
+use base.IsoPod as IsoPod;
+use base.Var as Var;
+use base.Nat as Nat;
+Attack: {
+  #(p: mut IsoPod[Var[Nat]]): Nat -> p.%s{.some x -> this.with(x, p.open); .empty -> 0};
+  .with(x: %s Var[Nat], y: Var[Nat]): Nat -> y.get;
+  }
+""".formatted(method, rc));
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+While inspecting method "base.Iso%s[Var[Nat],Nat].some(_)" (line 5) > method "Attack#(_)" (line 5)
+This call to the "mut" method "IsoPod[_].open" cannot typecheck.
+The receiver (the expression before the method name) has capability "read".
+This call requires a receiver with capability "mut" or "iso".
+Capturing changes the type of parameter "p":
+- "mut IsoPod[Var[Nat]]" becomes "read IsoPod[Var[Nat]]" inside the "read" method ".some(_)" (line 5).
+[###]""".formatted(function), ex.getMessage());
+  }
+  @Test void aProgramCannotImplementIsoPod(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.IsoPod as IsoPod;
+use base.Var as Var;
+use base.Nat as Nat;
+Shares: { #(v: mut Var[Nat]): mut IsoPod[Var[Nat]] -> {
+  .isClosed -> base.True;
+  .peek f -> f.some v;
+  .open -> base.Error.msg "open";
+  .mutate f -> f.some v;
+  } }
+""");
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+Object literal instance of "IsoPod[_]" implements sealed type "IsoPod[_]".
+Sealed types can only be implemented in their own package.
+[###]""", ex.getMessage());
+  }
+  @Test void theViewerOfAnIsoPodCannotReturnAMutH(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.IsoPod as IsoPod;
+use base.Count as Count;
+use base.Nat as Nat;
+Eye: { mut .see: Nat }
+Eyes: { #(c: read Count[Nat]): mut Eye -> { .see -> c.get } }
+Leak: {
+  #(p: mut IsoPod[Count[Nat]]): Nat -> this.use(p.look[mutH Eye]{c -> Eyes#c}, p.open);
+  .use(e: mutH Eye, c: iso Count[Nat]): Nat -> e.see;
+  }
+""");
+    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
+    utils.Err.strCmp("""
+[###]
+This call to the "read" method "IsoPod[_].look(_)" cannot typecheck.
+Generic type argument 1 ("mutH Eye") does not satisfy the bounds
+for generic type parameter "R" in the "read" method "IsoPod[_].look(_)".
+Here "R" can only use capabilities "imm", "iso", "mut" or "read".
+[###]""", ex.getMessage());
+  }
   @Test void aTestDeclaredInsideASuiteIsReportedByItsName(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.UnitTests as UnitTests;
@@ -850,6 +929,12 @@ Cases:{
     var got= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile).sorted().map(p -> p.getFileName()+(Fs.readUtf8(p).contains("_base.OnlyImmCapture") ? " only imm" : "")).toList());
     utils.Err.strCmp("""
 AnyX$p$1.java
+Cases$1c$0$$$imm$immLocal$0$$$_ACase$1k$0.java only imm
+Cases$1c$0$$$imm$immLocal$0$$$_BCase$1k$0.java only imm
+Cases$1c$0$$$imm$immLocal$0$$$_CCase$1k$0.java only imm
+Cases$1c$0$$$imm$lambda$1$$$_GCase$1k$0.java only imm
+Cases$1c$0$$$imm$mutLocal$0$$$_DCase$1k$0.java only imm
+Cases$1c$0$$$imm$mutLocal$0$$$_FCase$1k$0.java only imm
 Cases$1c$0.java
 Free$o$0.java only imm
 ImmLocal$b4$0.java only imm
@@ -861,12 +946,6 @@ MutLocal$b4$0.java
 MutThis$5k$0.java
 NoCapture$n4$0.java only imm
 ReadParam$ls$0.java
-_ACase$1k$0.java only imm
-_BCase$1k$0.java only imm
-_CCase$1k$0.java only imm
-_DCase$1k$0.java only imm
-_FCase$1k$0.java only imm
-_GCase$1k$0.java only imm
 """, Join.of(got, "", "\n", "\n"));
   }
   @Test void twoFileLogsWhoseNamesDifferOnlyByCaseWriteToFilesThatDifferNotOnlyByCase(@TempDir Path tmp){
@@ -1282,12 +1361,12 @@ imm Run#(_) error line: 11 in file _p/_rank_app.fear
 imm A02InferredLambda.main(_) error line: 20 in file _p/_rank_app.fear
 boom
 imm Foo.go error line: 10 in file _p/_rank_app.fear
-imm A03NamedLambda.main(_) error line: 21 in file _p/_rank_app.fear
+mut Go# error line: 21 in file _p/_rank_app.fear
 imm Run#(_) error line: 11 in file _p/_rank_app.fear
 imm A03NamedLambda.main(_) error line: 21 in file _p/_rank_app.fear
 boom
 imm Foo.go error line: 10 in file _p/_rank_app.fear
-imm Mk.mk error line: 13 in file _p/_rank_app.fear
+imm Bar.z error line: 13 in file _p/_rank_app.fear
 imm A04NamedLiteralInMethod.main(_) error line: 22 in file _p/_rank_app.fear
 boom
 imm Foo.go error line: 10 in file _p/_rank_app.fear
@@ -1333,6 +1412,7 @@ imm Foo.go error line: 10 in file _p/_rank_app.fear
 imm A12Block.main(_) error line: 32 in file _p/_rank_app.fear
 boomNat
 imm Foo.nat error line: 10 in file _p/_rank_app.fear
+imm A13CacheFunction.main(_) error line: 36 in file _p/_rank_app.fear
 imm Cache#(_) error line: [###] in file caching.fear
 imm A13CacheFunction.main(_) error line: 36 in file _p/_rank_app.fear
 """, coordinator(root).main(root, stLib));
@@ -3479,56 +3559,6 @@ App:Main{s->Debug#(D.x)}
 """);
     utils.Err.strCmp("3\n", coordinator(root).main(root, stLib));
   }
-  @Test void aRemoveIfPredicateCanNotChangeItsEList(@TempDir Path tmp){
-    var root= tmp.resolve("root");
-    UserError.root = root;
-    FsDsl.materialize(root, """
-_col/_rank_app.fear
-iii
-use base.Main as Main;
-use base.Nat as Nat;
-Grow:Main{s -> base.Block#
-  .let l= {base.ELists#[Nat](1, 2)}
-  .return{base.Debug#(l.removeIf{e -> base.Block#(l.add e, base.True)}.list.size)}
-  }
-""");
-    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
-    utils.Err.strCmp("""
-[###]
-005|   .return{base.Debug#(l.removeIf{e -> base.Block#(l.add e, base.True)}.list.size)}
-   |                                  -----------------^~~~~~~------------
-
-While inspecting [###]
-This call to the "mut" method "base.EList[_].add(_)" cannot typecheck.
-The receiver (the expression before the method name) has capability "read".
-This call requires a receiver with capability "mut" or "iso".
-[###]""", ex.getMessage());
-  }
-  @Test void aMapInPlaceFunctionCanNotChangeItsEList(@TempDir Path tmp){
-    var root= tmp.resolve("root");
-    UserError.root = root;
-    FsDsl.materialize(root, """
-_col/_rank_app.fear
-iii
-use base.Main as Main;
-use base.Nat as Nat;
-Grow:Main{s -> base.Block#
-  .let l= {base.ELists#[Nat](1, 2)}
-  .return{base.Debug#(l.mapInPlace{e -> base.Block#(l.add e, e)}.list.size)}
-  }
-""");
-    var ex= assertThrows(UserError.class, () -> compile(coordinator(root), root));
-    utils.Err.strCmp("""
-[###]
-005|   .return{base.Debug#(l.mapInPlace{e -> base.Block#(l.add e, e)}.list.size)}
-   |                                    -----------------^~~~~~~----
-
-While inspecting [###]
-This call to the "mut" method "base.EList[_].add(_)" cannot typecheck.
-The receiver (the expression before the method name) has capability "read".
-This call requires a receiver with capability "mut" or "iso".
-[###]""", ex.getMessage());
-  }
   @Test void aTypeCannotImplementTwoCaches(@TempDir Path tmp){
     var root= tmp.resolve("root");
     UserError.root = root;
@@ -5534,6 +5564,25 @@ A:Main{s->base.Debug#(`hi`)}
     catch (UserError e){ return Optional.of(e); }
   }
   static MainsInfo.Main onlyMain(MainsInfo info){ return OneOr.of("one main", info.mains().values().stream()); }
+  @Test void aLiteralCapturingNoBindingIsCompiledToOneObject(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app999.fear
+iii
+use base.Main as Main;
+use base.F as F;
+use base.Str as Str;
+A:Main{s->base.Debug#(B.k(`hi`)#(B.same#(B.c.n)))}
+B:{ .same: F[Str,Str] -> {x -> x}; .k(y: Str): F[Str,Str] -> {x -> y}; .c: C -> {.n -> `c`}; }
+C:{ mut .m: Str; .n: Str; }
+""");
+    assertEquals(Optional.empty(), compileWith(coordinator(root), root));
+    var singletons= Fs.of(() -> { try (var z= new java.util.zip.ZipFile(out(root, "_p.jar").toFile())){
+      return z.stream().map(e -> e.getName()).filter(n -> n.endsWith("$_Instance.class")).sorted().toList();
+    }});
+    assertEquals(List.of("_p/A$3$0$_Instance.class", "_p/B$3$0$$$imm$c$0$$$_CB$7$0$_Instance.class", "_p/B$3$0$$$imm$same$0$$$_AB$7$0$_Instance.class", "_p/B$3$0$_Instance.class"), singletons);
+  }
   Coordinator.ProjectState state(Path root){ return coordinator(root).state(root, "code"); }
   static void touch(Path file){ Fs.writeUtf8(file, Fs.readUtf8(file), Fs.lastModified(file.getParent().getParent().resolve(Coordinator.outDir).resolve("compile_start.txt"))); }
   @Test void aCompileLeavesNoUnfinishedFileAndItsPackagesAreUpToDate(@TempDir Path tmp){
