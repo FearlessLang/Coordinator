@@ -170,14 +170,6 @@ Add and remove a file in the folder, or correct the clock of this computer.
     var root= dated(tmp, aFear+"jjj\n_pkg/.cache/b.txt\niii\nB\n", "_pkg/.cache/b.txt", System.currentTimeMillis()+3_600_000);
     assertEquals(1, new RealSourceOracleWithZip(root).allFiles().size());
   }
-  @Test void okStdLibFileDatedInTheFuture(@TempDir Path tmp){
-    var root= dated(tmp, aFear, "_pkg/a.fear", System.currentTimeMillis()+3_600_000);
-    assertEquals(1, RealSourceOracleWithZip.stdLib(root).allFiles().size());
-  }
-  @Test void okStdLibFileDatedAtTheStartOf1970(@TempDir Path tmp){
-    var root= dated(tmp, aFear, "_pkg/a.fear", 0);
-    assertEquals(1, RealSourceOracleWithZip.stdLib(root).allFiles().size());
-  }
   @Test void okFileDatedAtTheStartOf1970(@TempDir Path tmp){
     var root= dated(tmp, aFear, "_pkg/a.fear", 0);
     assertEquals(1, new RealSourceOracleWithZip(root).allFiles().size());
@@ -1868,19 +1860,36 @@ jjj
 icons/conflict.png
 iii
 3
+jjj
+icons/animal/kiwi_sleeping.png
+iii
+5
+jjj
+icons/animal_kiwi/big.jpg
+iii
+6
+jjj
+icons/notes.txt
+iii
+7
 """);
     var src= new RealSourceOracleWithZip(root);
-    var stLib= new RealSourceOracleWithZip(std);
-    Function<String,String> asset= n -> ""+SourceOracleWithAutoload.imageAsset(src, stLib, new TName(n, 0, Pos.unknown));
+    Fs.ofV(() -> Fs.setLastModifiedTime(std.resolve("icons/conflict.png"), FileTime.fromMillis(System.currentTimeMillis()+3_600_000)));
+    Function<String,String> asset= n -> ""+SourceOracleWithAutoload.imageAsset(src, std, new TName(n, 0, Pos.unknown));
     utils.Err.strCmp("""
 Optional[Triple[diskPath=_a/icons/foo.png, zipSteps=, zipEntry=]]
 Optional[Triple[diskPath=_b/x.zip, zipSteps=y.zip, zipEntry=bar.png]]
 Optional[Triple[diskPath=icons/conflict.png, zipSteps=, zipEntry=]]
+Optional[Triple[diskPath=icons/animal/kiwi_sleeping.png, zipSteps=, zipEntry=]]
+Optional[Triple[diskPath=icons/animal_kiwi/big.jpg, zipSteps=, zipEntry=]]
 Optional.empty
 Optional.empty
 Optional.empty
 Optional.empty
-""", Join.of(Stream.of("a.IconsFoo", "b.XYBar", "base.IconsConflict", "a.Foo", "a.A", "base.Str", "b.IconsNotes").map(asset), "", "\n", "\n", ""));
+Optional.empty
+Optional.empty
+Optional.empty
+""", Join.of(Stream.of("a.IconsFoo", "b.XYBar", "base.IconsConflict", "base.IconsAnimalKiwiSleeping", "base.IconsAnimalKiwiBig", "a.Foo", "a.A", "base.Str", "b.IconsNotes", "base.IconsNotes", "base.IconsAnimal", "base.Conflict").map(asset), "", "\n", "\n", ""));
   }
   // A .fear file with invalid UTF-8 bytes fails loudly (Files.readString is strict) when
   // read directly off disk. The same bytes, read through a zip entry, must fail the same
