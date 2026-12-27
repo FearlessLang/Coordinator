@@ -13,7 +13,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -103,15 +102,6 @@ Other rules (everywhere)
 - Only normal files and folders are allowed.
 """.formatted(tickList(allowedMultiDotExts));
   //-- the project folder itself
-  public static UserError launchPathNotFound(Path given){ return new UserError("""
-Nothing exists at the given path.
-
-Path:
-%s
-
-Start Fearless on an existing project folder, or on a file inside one.
-""".formatted(path(given.toString())));
-  }
   public static String mainsStopped(String mainClass, int exitCode){
     return "The mains of package "+disp(mainClass.substring(1, mainClass.lastIndexOf('.')))+" did not finish: the process running them ended with exit code "+exitCode+".\n";
   }
@@ -626,16 +616,8 @@ File:
     var lit= n.pkgName().equals("base") && LiteralDeclarations.isPrimitiveLiteral(n.simpleName());
     return r.rc().toStrSpace()+(lit ? n.simpleName() : repr(r.c()));
   }
+  public static UserError pathTimeInTheFuture(String projectName){ return new UserError("A folder or a file of a package inside the project "+disp(projectName)+" has a modification time in the future."); }
   public static UserError filesUpdated(String projectName){ return new UserError("Some files inside the project "+disp(projectName)+" were updated while the project was compiling."); }
-  public static UserError noFreeExtension(String main, boolean shortcut, String icon){
-    var prefix= shortcut ? "fapp" : "ffile";
-    var used= "No free extension is left for "+claim(shortcut ? "Shortcut" : "OpenWith", icon, "")+" of main "+disp(main)+":\nall the 1000 extensions \""+prefix+"000\" to \""+prefix+"999\" are used by the projects of this manager.";
-    if (shortcut){ return new UserError(used); }
-    var name= main.substring(main.lastIndexOf('.')+1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
-    var cut= name.substring(0, Math.min(name.length(), Fs.maxExtSeg));
-    var system= !cut.isEmpty() && !cut.matches("fearless|fapp[0-9]{3}|ffile[0-9]{3}");
-    return new UserError(used+"\nA system extension can be claimed instead, for example "+claim("OpenWith", icon, system ? cut : "ext")+".");
-  }
   private static String claim(String kind, String icon, String ext){ return "\"base."+kind+"["+icon+(ext.isEmpty() ? "" : ",\\\""+ext+"\\\"")+"]\""; }
   public static UserError iconRefused(String main, String kind, MainsInfo.Claim c, String problem){
     var from= disp(Join.of(Stream.of(c.diskPath(), c.zipSteps().replace(';', '/'), c.zipEntry()).filter(x -> !x.isEmpty()), "", "/", ""));
