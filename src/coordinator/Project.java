@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -48,13 +47,13 @@ final class Project{
   static final String resultFile= "last_compile_result.txt";
   static final String accepted= "Accepted ";
   static final String base= "base";
-  private static final Pattern packageFolder= Pattern.compile("_[a-z][a-z0-9_]*");
+  static boolean isPackageFolder(String s){ return s.startsWith("_") && TName.isPkgName(s.substring(1)) && !Fs.winReserved.contains(s.substring(1)); }
   record Pkg(String name, int rank, List<Ref> files){}
   record Api(Map<TName,Literal> types, String inputsSnapshot, MainsInfo manifest){}
   /// One visible path of the project folder: a container is a folder or a zip file.
   record Seen(Path path, List<String> segments, boolean container){
     boolean inPackage(String pkg){ return segments.contains("_"+pkg); }
-    boolean inAnyPackage(){ return segments.stream().anyMatch(s -> packageFolder.matcher(s).matches()); }
+    boolean inAnyPackage(){ return segments.stream().anyMatch(Project::isPackageFolder); }
     boolean checked(){ return container || inAnyPackage(); }
     boolean after(long time){ return Fs.lastModified(path) > time; }
   }
@@ -144,7 +143,7 @@ final class Project{
     var seen= visible(folder);
     var out= folder.resolve(Coordinator.outDir);
     var folders= seen.stream().flatMap(s -> fearPaths(folder, s)).flatMap(p -> Stream.of(p.substring(0, p.lastIndexOf('/')+1).split("/")));
-    var names= folders.filter(s -> packageFolder.matcher(s).matches()).map(s -> s.substring(1));
+    var names= folders.filter(Project::isPackageFolder).map(s -> s.substring(1));
     var byUpToDate= names.distinct().sorted().collect(Collectors.partitioningBy(p -> upToDate(out, p, seen)));
     return new Packages(state(folder, kind), byUpToDate.get(true), byUpToDate.get(false));
   }

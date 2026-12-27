@@ -5621,7 +5621,7 @@ A:Main{s->base.Debug#(`hi`)}
 """);
     utils.Err.strCmp("hi\n", main(root, List.of()));
   }
-  @Test void aPackageNamedLikeADeviceCompiles(@TempDir Path tmp){
+  @Test void aFolderNamedLikeADeviceIsNotAPackageOfTheProject(@TempDir Path tmp) throws IOException{
     var root= tmp.resolve("root");
     UserError.root = root;
     FsDsl.materialize(root, """
@@ -5629,9 +5629,23 @@ _con/_rank_app999.fear
 iii
 use base.Main as Main;
 A:Main{s->base.Debug#(`hi`)}
+jjj
+lib.zip/_lpt9/_rank_core999.fear
+iii
+Lib:{}
+jjj
+_console/_rank_app999.fear
+iii
+use base.Main as Main;
+A:Main{s->base.Debug#(`hi`)}
 """);
+    var c= coordinator(root);
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("console")), c.packages(root, "code"));
+    utils.Err.strCmp("This folder does not name a valid package.[###]", compileWith(c, root).orElseThrow().getMessage());
+    Fs.rmTree(root.resolve("_con"));
+    utils.Err.strCmp("[###]Package name: \"lpt9\"[###]", compileWith(c, root).orElseThrow().getMessage());
+    Fs.delete(root.resolve("lib.zip"));
     utils.Err.strCmp("hi\n", main(root, List.of()));
-    for (var x : List.of(".info", ".jar", ".html", ".txt")){ assertTrue(Fs.isRegularFile(out(root, "_con"+x))); }
     assertTrue(compiled(root));
   }
   @Test void packagesNamedLikeTheSpecialFilesKeepTheSpecialFiles(@TempDir Path tmp){
