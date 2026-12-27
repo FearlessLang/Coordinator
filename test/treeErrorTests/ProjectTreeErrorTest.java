@@ -67,14 +67,27 @@ Is "bar.fear" in package "bla" or in package "beer"?
 [###]
 """,
     "src/_shop/_cart/item.fear", ""); }
-  @Test void aFolderNamedLikeADeviceNamesAPackage(){ runErr("""
+  @Test void aDeviceNameIsNotAPackageName(){
+    for (var name : tools.Fs.winReserved){ runErr("""
+This folder does not name a valid package.
+Folder:
+  "fear:/src/_%s"
+
+Package name: "%s"
+[###]
+""".formatted(name, name),
+      "src/_"+name+"/_rank_app999.fear", ""); }
+  }
+  @Test void aNameHoldingADeviceNameIsAPackageName(){
+    for (var name : List.of("con1", "nul_", "com", "com0", "com10", "lpt", "console")){ runErr("""
 Missing rank file for a package.
 
 Package:
-  "con"
+  "%s"
 [###]
-""",
-    "src/_con/foo.fear", ""); }
+""".formatted(name),
+      "src/_"+name+"/foo.fear", ""); }
+  }
   @Test void emptyPackageName(){ runErr("""
 This folder does not name a valid package.
 Folder:
@@ -84,7 +97,9 @@ Package name: ""
 
 A folder whose name starts with "_" defines a package: the name after the "_"
 is the package name. It must start with a lowercase letter, then use only
-lowercase letters (a-z), digits (0-9) and underscore (_).
+lowercase letters (a-z), digits (0-9) and underscore (_), and must not be a
+Windows reserved device name: "con", "prn", "aux", "nul", "com1".."com9",
+"lpt1".."lpt9".
 
 Valid examples:
   "_bla" is the package "bla"

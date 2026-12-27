@@ -222,8 +222,8 @@ final class Helper{
       .toList();
     if (candidates.isEmpty()){ return Optional.empty(); }
     if (candidates.size() != 1){ throw Report.projectAmbiguousPackageSegment(u, candidates); }
+    if (!Project.isPackageFolder(candidates.getFirst())){ throw Report.projectBadPackageName(u, candidates.getFirst()); }
     var pkg= candidates.getFirst().substring(1);
-    if (!TName.isPkgName(pkg)){ throw Report.projectBadPackageName(u, candidates.getFirst()); }
     if (List.of("base", "rank").contains(pkg)){ throw Report.projectReservedPackageName(u, candidates.getFirst()); }
     return Optional.of(pkg);
   }
