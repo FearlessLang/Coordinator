@@ -172,6 +172,7 @@ final class Project{
   }
   private void compileCode(Path stdLibBase){
     otherFiles().forEach(Fs::rmTree);
+    ownPackages.stream().filter(p -> Fs.exists(out.resolve(file(p.name(), "unfinished")))).forEach(p -> Fs.rmTree(out.resolve(file(p.name(), "jar"))));
     var stLib= RealSourceOracleWithZip.stdLib(stdLibBase);
     var seen= visible(folder);
     for (var p : ownPackages){ if (!upToDate(out, p.name(), seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stLib, stdLibBase); } }
