@@ -13,18 +13,13 @@ public final class NaiveBackendLogicMain{
     var out= tools.rootDir();
     var outPath= out.resolve("java_tmp");
     var fix= new Backend(outPath, tools).produceJavaCode();
-    var classes= out.resolve("classes_tmp");
-    Fs.cleanDir(classes);
-    var pkgPath= classes.resolve("_"+tools.pkgName());
-    if (tools.pkgName().equals("base")){
-      Fs.copyTreeFlat(tools.rtPath(), outPath);
-      Fs.copyTreeFlat(tools.rtPath().resolveSibling("fonts"), pkgPath);
-    }
+    var isBase= tools.pkgName().equals("base");
+    if (isBase){ Fs.copyTreeFlat(tools.rtPath(), outPath); }
     assert foldDistinct(outPath);
-    Runnable post= () -> fix.accept(pkgPath);
-    var javacOut= Fs.of(() -> JavacTool.compileTree(outPath, classes, post, out.resolve("_"+tools.pkgName()+".jar"), extraClasspathDirs));
+    var post= isBase ? fix.andThen(classes -> Fs.copyTreeFlat(tools.rtPath().resolveSibling("fonts"), classes.resolve("_base"))) : fix;
+    var javacOut= Fs.of(() -> JavacTool.compileTree(outPath, post, out.resolve("_"+tools.pkgName()+".jar"), extraClasspathDirs));
     assert javacOut.isEmpty() : javacOut;
-    Fs.rmTree(outPath); Fs.rmTree(classes);//comment out this line to keep the generated .java and .class files for debugging
+    Fs.rmTree(outPath);//comment out this line to keep the generated .java files for debugging
   }
   private static boolean foldDistinct(Path dir){
     var seen= new HashMap<String,String>();
