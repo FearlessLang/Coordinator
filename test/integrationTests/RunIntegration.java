@@ -1850,6 +1850,7 @@ REAL ASSET CONTENT
     Fs.copyTree(freshIntegrationRoot("testAssets"), root);
     unitTestsOk("testAssetsNotUtf8", root, List.of());
   }
+  @Test void testGuiNoScreen(){ unitTestsOk("testGuiNoScreen", freshIntegrationRoot("testGuiNoScreen"), List.of("-Djava.awt.headless=true")); }
   @Test void testMissingOpenedFile(@TempDir Path tmp){ unitTestsOk("testMissingOpenedFile", freshIntegrationRoot("testMissingOpenedFile"), List.of("-DfearlessInput.file="+PathClassLoader.argOf(tmp.resolve("gone.txt")))); }
   static List<String> fearPaths(Path data){ return new RealSourceOracleWithZip(data).allFiles().stream().map(Ref::fearPath).toList(); }
   static String fearFile(Path data, String fearPath){ return OneOr.of(fearPath, new RealSourceOracleWithZip(data).allFiles().stream().filter(r -> r.fearPath().equals(fearPath))).loadString(); }
@@ -5708,6 +5709,27 @@ A:Main{s->base.Debug#(`b`)}
     compile(coordinator(root), root);
     assertFalse(Arrays.equals(new byte[]{1, 2, 3}, Fs.readAllBytes(jar)));
     utils.Err.strCmp("hi\n", main(root, List.of()));
+  }
+  @Test void theCutJarOfAnUnfinishedPackageDoesNotStopTheCompileOfAnotherPackage(@TempDir Path tmp) throws IOException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_aaa/_rank_app.fear
+iii
+use base.Main as Main;
+A:Main{s->base.Debug#(`a`)}
+jjj
+_zzz/_rank_app.fear
+iii
+use base.Main as Main;
+Z:Main{s->base.Debug#(`z`)}
+""");
+    compile(coordinator(root), root);
+    Fs.write(out(root, "_zzz.jar"), new byte[]{1, 2, 3});
+    Fs.writeUtf8(out(root, "_zzz.unfinished"), "\n");
+    touch(root.resolve("_aaa", "_rank_app.fear"));
+    assertEquals(Optional.empty(), compileWith(coordinator(root), root));
+    assertTrue(compiled(root));
   }
   @Test void aFailedCompileDoesNotEndAndAGoodCompileIsAccepted(@TempDir Path tmp){
     var root= helloProject(tmp);
