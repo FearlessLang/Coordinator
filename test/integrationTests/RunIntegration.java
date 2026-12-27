@@ -930,8 +930,8 @@ Applog: FileLog{}
     var logFiles= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile)
       .flatMap(p -> Fs.readUtf8(p).lines().filter(l -> l.contains("_base.AppLog.open("))).sorted().toList());
     utils.Err.strCmp("""
-[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","app_log.log"), false);
-[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","applog.log"), false);
+[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","app_log.log"), false);[###]
+[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","applog.log"), false);[###]
 """, Join.of(logFiles, "", "\n", "\n"));
   }
   @Test void testAssets(){ testOk("testAssets");}
