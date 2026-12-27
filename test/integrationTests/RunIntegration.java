@@ -2143,6 +2143,15 @@ void main(String[] args) throws Exception{
   if (args[1].equals("Forget Name(silent)")){ System.err.print("The Fearless manager is not reachable.\\n"); System.exit(1); }
   if (args[1].equals("Follow Name(ended)")){ out.print("\\0Applied\\n\\0\\0Terminated\\n\\0"); return; }
   if (verb.equals("Terminate") && args[1].endsWith(")")){ return; }
+  if (args[1].equals("Follow Name(slow)")){
+    out.print("\\0Applied\\n\\0");
+    for (var part : new byte[][]{{'a', '\\r'}, {'\\n', 'b', (byte)0xC3}, {(byte)0xA9, 'c'}, {(byte)0xF0, (byte)0x9F}}){
+      Thread.sleep(300);
+      out.write(part, 0, part.length);
+    }
+    out.print("\\0Terminated\\n\\0");
+    return;
+  }
   if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); Thread.sleep(60000); return; }
   if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
   var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo").contains(verb);
@@ -2175,6 +2184,7 @@ PackageInfo Name(hello) base
 Open %1$s
 RefreshCache
 Follow Name(hello)
+Follow Name(slow)
 Changes
 Follow Name(ended)
 Forget Name(nope)
