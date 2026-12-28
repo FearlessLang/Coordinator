@@ -31,21 +31,10 @@ public record AutoloadHandler(Predicate<String> matches, TName baseType){
   }
   static SourceOracleWithAutoload.Triple triple(SourceOracle.Ref ref){ return switch (ref){
     case PathEntry p -> new SourceOracleWithAutoload.Triple(localPath(p.local()), "", "");
-    case ZipEntry z -> new SourceOracleWithAutoload.Triple(z.prefix().isEmpty() ? "" : localPath(z.local()),
-      Join.of(z.zips().stream().map(AutoloadHandler::portableZipPath), "", ";", "", ""),
-      portableZipPath(z.lastZips()));
+    case ZipEntry z -> new SourceOracleWithAutoload.Triple(z.prefix().isEmpty() ? "" : localPath(z.local()), Join.of(z.zips(), "", ";", "", ""), z.lastZips());
     default -> throw Bug.unreachable();
   };}
-  private static String localPath(Path local){
-    if (local.isAbsolute() || !local.normalize().equals(local)){ throw Bug.of(""+local); }
-    return portableZipPath(Join.of(PathEntry.localSegments(local), "", "/", ""));
-  }
-  private static String portableZipPath(String path){
-    Stream.of(path.split("/", -1))
-      .filter(s -> s.isEmpty() || s.startsWith(".") || s.indexOf('\\')>=0 || s.indexOf(';')>=0)
-      .findFirst().ifPresent(s -> { throw Bug.of(s); });
-    return path;
-  }
+  private static String localPath(Path local){ return Join.of(PathEntry.localSegments(local), "", "/", ""); }
   static List<String> components(String path){
     assert path.startsWith(SourceOracle.root);
     return Stream.of(path.substring(SourceOracle.root.length()).split("/")).toList();

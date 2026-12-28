@@ -1172,7 +1172,7 @@ zeroMemo
   }
   // Two assets that generate the same auto-loaded type name (here "foo.txt" and "foo.png",
   // both auto-loading as "Foo") must be rejected end-to-end, before the frontend ever sees
-  // the synthetic autoloaded_assets.fear file, with a message naming the two real files
+  // the synthetic .autoloaded_assets.fear file, with a message naming the two real files
   // instead of blaming a file the user never wrote.
   @Test void assetAutoloadNameCollision(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");

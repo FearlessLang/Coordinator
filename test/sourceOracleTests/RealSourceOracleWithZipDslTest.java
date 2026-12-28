@@ -1723,7 +1723,7 @@ We check this so that you[###]
   }
   // Two assets that generate the same auto-loaded type name must be rejected, naming both
   // real files, instead of silently declaring that type twice in the synthetic
-  // autoloaded_assets.fear file (see realSourceOracle.SourceOracleWithAutoload.generate).
+  // .autoloaded_assets.fear file (see realSourceOracle.SourceOracleWithAutoload.of).
   @Test void errAssetAutoloadNameCollision(@TempDir Path tmp){ autoloadErr(tmp, "_assets", """
 _assets/foo.txt
 iii
@@ -1908,7 +1908,7 @@ IconsConflict: ImageFile{
   .originalFileName: Str -> "conflict.png";
 }
 """, res.newRefs().getFirst().loadString());
-    assertEquals(List.of("fear:/_rank_base000.fear", "fear:/_base/autoloaded_assets.fear"), res.sources(base.allFiles()).stream().map(Ref::fearPath).toList());
+    assertEquals(List.of("fear:/_rank_base000.fear", "fear:/_base/.autoloaded_assets.fear"), res.sources(base.allFiles()).stream().map(Ref::fearPath).toList());
   }
   @Test void okAllFilesSortedByFearPath(@TempDir Path tmp){
     var root= tmp.resolve("root");
