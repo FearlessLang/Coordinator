@@ -2,6 +2,7 @@ package integrationTests;
 
 import java.awt.EventQueue;
 import java.awt.Window;
+import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -51,6 +52,7 @@ public final class GuiProbe{
     try{
       var render= MethodHandles.lookup().unreflect(method(frame, "render")).asType(MethodType.methodType(void.class, Object.class));
       if (mode.equals("alloc")){ alloc(render, frame); return; }
+      if (mode.equals("icon")){ icon(); return; }
       type(render, frame);
     }
     catch (Throwable t){ throw new Error(t); }
@@ -70,6 +72,14 @@ public final class GuiProbe{
         if (perFrame > 0){ System.out.println("GuiProbe "+c+" "+perFrame); }
       });
       return;
+    }
+  }
+  static void icon(){
+    for (var w : Window.getWindows()){
+      for (var i : w.getIconImages()){
+        var image= (BufferedImage) i;
+        System.out.println("GuiProbe "+image.getWidth()+"x"+image.getHeight()+" "+Integer.toHexString(image.getRGB(image.getWidth()/2, 2))+" "+Integer.toHexString(image.getRGB(image.getWidth()/2, image.getHeight()-3)));
+      }
     }
   }
   static long collections(){ return ManagementFactory.getGarbageCollectorMXBeans().stream().mapToLong(g -> g.getCollectionCount()).sum(); }

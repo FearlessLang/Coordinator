@@ -6043,13 +6043,6 @@ Foo:Main, OpenWith[IconsFoo], Shortcut[IconsFoo], Shortcut[base.IconsConflict,`f
     c.chooseExtensions(root, Set.of());
     assertEquals(chosen, extensions(onlyMain(mains(c, root))));
   }
-  void anIconIsRefused(Path tmp, byte[] icon, String expected) throws IOException{
-    var root= claimsProject(tmp, """
-Foo:Main, OpenWith[IconsFoo]{s->base.Debug#(`foo`)}
-""");
-    Fs.write(root.resolve("_col", "icons", "foo.png"), icon);
-    utils.Err.strCmp(expected, compileWith(coordinator(root), root).orElseThrow().getMessage());
-  }
   @Test void theImageOfAClaimIsReadFromThePathThatTheClaimRecords(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
 Foo:Main, OpenWith[IconsBarX], Shortcut[IconsBarx]{s->base.Debug#(`foo`)}
@@ -6068,16 +6061,24 @@ Foo:Main, OpenWith[IconsBarX], Shortcut[IconsBarx]{s->base.Debug#(`foo`)}
     ImageIO.write(new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB), "png", bout);
     return bout.toByteArray();
   }
-  static final String iconRule= " (from [###]foo.png[###]):\nan icon must be a square PNG image with a side from 64 to 1024 pixels.";
-  @Test void theIconErrorNamesTheClaimAsTheSourceWritesIt(@TempDir Path tmp) throws IOException{
+  static String halfRed(String viewBox){ return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""+viewBox+"\"><path fill=\"#ff0000\" d=\"M0 0H48V24H0Z\"/></svg>"; }
+  static Path svgProject(Path tmp, String svg) throws IOException{
     var root= claimsProject(tmp, """
-Foo:Main, Shortcut[IconsFoo, "fapp123"]{s->base.Debug#(`foo`)}
+Foo:Main, Shortcut[IconsHalf], OpenWith[base.IconsAnimalKiwiSleeping]{sys->sys.gui.run{f->f.title "Foo" .content.pane{::.label{::.text "foo"}}}}
 """);
-    Fs.write(root.resolve("_col", "icons", "foo.png"), png(64, 65));
-    utils.Err.strCmp("The icon \"col.IconsFoo\" in \"base.Shortcut[col.IconsFoo,\\\"fapp123\\\"]\" of main \"col.Foo\" is 64x65 pixels"+iconRule, compileWith(coordinator(root), root).orElseThrow().getMessage());
+    Fs.writeUtf8(root.resolve("_col", "icons", "half.svg"), svg);
+    return root;
   }
-  @Test void aNonSquareIconIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, png(64, 65), "The icon [###] of main [###] is 64x65 pixels"+iconRule); }
-  @Test void anIconSmallerThan64PixelsIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, png(63, 63), "The icon [###] of main [###] is 63x63 pixels"+iconRule); }
-  @Test void anIconLargerThan1024PixelsIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, png(1025, 1025), "The icon [###] of main [###] is 1025x1025 pixels"+iconRule); }
-  @Test void anIconThatIsNotAPngIsRefused(@TempDir Path tmp) throws IOException{ anIconIsRefused(tmp, "not an image".getBytes(UTF_8), "The icon [###] of main [###] is not a PNG image"+iconRule); }
+  @Test void aWindowStartsWithTheSvgIconOfItsMain(@TempDir Path tmp) throws IOException{
+    var out= main(svgProject(tmp, halfRed("0 0 48 48")), List.of("-javaagent:"+probeJar(tmp)+"=icon"));
+    utils.Err.strCmp("GuiProbe 256x256 ffff0000 0\n", out);
+  }
+  @Test void anIconWithABrokenImageCompiles(@TempDir Path tmp) throws IOException{
+    var root= claimsProject(tmp, """
+Foo:Main, OpenWith[IconsFoo], Shortcut[IconsBar]{s->base.Debug#(`foo`)}
+""");
+    Fs.writeUtf8(root.resolve("_col", "icons", "foo.png"), "not an image");
+    Fs.writeUtf8(root.resolve("_col", "icons", "bar.svg"), "not an image");
+    assertEquals(Optional.empty(), compileWith(coordinator(root), root));
+  }
 }

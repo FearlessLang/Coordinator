@@ -105,7 +105,7 @@ public interface Coordinator{
     return manifest.mains().entrySet().stream().flatMap(e -> e.getValue().shortcuts().stream().filter(c -> !c.extension().isEmpty())
       .map(c -> Fs.fileNameOfType(e.getKey().substring(e.getKey().indexOf('.')+1)).orElseThrow()+"."+c.extension())).toList();
   }
-  static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon){ return Project.iconBytes(folder, stdLibBase, icon, Since.anyTime); }
+  static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon){ return Project.iconBytes(folder, stdLibBase, icon); }
   /// Compiles, then runs the mains of the packages of the highest rank.
   default String main(Path project, Path stdLibBase) throws InterruptedException{
     compile(project, stdLibBase, "code");

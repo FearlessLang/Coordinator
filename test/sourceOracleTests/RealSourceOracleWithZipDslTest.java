@@ -1996,7 +1996,7 @@ icons/conflict.png
 iii
 3
 jjj
-icons/animal/kiwi_sleeping.png
+icons/animal/kiwi_sleeping.svg
 iii
 5
 jjj
@@ -2015,7 +2015,7 @@ iii
 Optional[Triple[diskPath=_a/icons/foo.png, zipSteps=, zipEntry=]]
 Optional[Triple[diskPath=_b/x.zip, zipSteps=y.zip, zipEntry=bar.png]]
 Optional[Triple[diskPath=icons/conflict.png, zipSteps=, zipEntry=]]
-Optional[Triple[diskPath=icons/animal/kiwi_sleeping.png, zipSteps=, zipEntry=]]
+Optional[Triple[diskPath=icons/animal/kiwi_sleeping.svg, zipSteps=, zipEntry=]]
 Optional[Triple[diskPath=icons/animal_kiwi/big.jpg, zipSteps=, zipEntry=]]
 Optional.empty
 Optional.empty

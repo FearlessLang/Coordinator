@@ -30,7 +30,9 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   public MainsInfo(Map<String,Main> mains){ this(mains, List.of(), List.of(), List.of()); }
   public record Main(List<Claim> shortcuts, List<Claim> openWiths, List<Claim> icons){}
   /// An icon, as the source writes the claim, with the chosen extension: named is the extension the source names, empty for an autoselected one.
-  public record Claim(String icon, String diskPath, String zipSteps, String zipEntry, String named, String extension){}
+  public record Claim(String icon, String diskPath, String zipSteps, String zipEntry, String named, String extension){
+    public boolean isSvg(){ return (zipEntry.isEmpty() ? diskPath : zipEntry).endsWith(".svg"); }
+  }
   public interface Choose{ String extension(String main, boolean shortcut, Claim claim); }
   MainsInfo withExtensions(Choose f){
     return new MainsInfo(mains.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> chosen(e.getKey(), e.getValue(), f))), attenuators, dataRead, dataEdit);
