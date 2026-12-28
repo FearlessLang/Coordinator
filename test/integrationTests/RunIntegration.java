@@ -1206,6 +1206,9 @@ zeroMemo
     var title= "The virtual pixels of the caret of the text area of testGuiSpaces that are past the right edge of its view:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "caret")));
   }
+  @Test void aPressWhereTheCaretOfAnOffsetIsDrawnLeavesTheCaretThereAlsoInALineOfTwoDirections(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of(), probe(tmp, "testGuiHebrewDigits", "presses"));
+  }
   void compileOk(String name){ var project= freshIntegrationRoot(name); compile(coordinator(project), project); }
   @Test void theInteractiveProjectsStillCompile(){
     for (var name : List.of("testGui1", "testGui2", "testGuiImg", "testGuiLive", "testGuiInput", "testGuiText", "testGuiTiles", "testGuiTextLines", "testGuiBusyPaste", "testGuiTabOrder", "testGuiStillFullScreen", "testGuiTranslucent", "testBasketball", "testTicTacToe")){ compileOk(name); }

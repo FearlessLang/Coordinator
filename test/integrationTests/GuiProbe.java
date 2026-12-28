@@ -49,6 +49,7 @@ public final class GuiProbe{
       else if (mode.equals("hold")){ dragLeft(frame, 40); }
       else if (mode.equals("flick")){ dragLeft(frame, 0); }
       else if (mode.equals("clipped")){ clipped(frame); }
+      else if (mode.equals("presses")){ presses(frame); }
       else{
         Thread.sleep(1000);
         EventQueue.invokeAndWait(() -> measure(mode, frame));
@@ -167,6 +168,25 @@ public final class GuiProbe{
       sendOnEdt(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, 30, end);
       sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, 30, end);
       System.out.println("released at "+end);
+    }
+  }
+  static void presses(Object frame) throws Exception{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    var a= areas.getFirst();
+    var c= (JComponent) get(a, "component");
+    for (int i= 0; i <= ((StringBuilder) get(a, "buf")).length(); i += 1){
+      int offset= i;
+      EventQueue.invokeAndWait(() -> {
+        try{ method(a, "moveTo", int.class, boolean.class).invoke(a, offset, false); }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+      var drawn= (Rectangle) method(a, "caretRect").invoke(a);
+      var at= SwingUtilities.convertPoint(c, drawn.x, drawn.y + drawn.height/2, (JComponent) get(get(frame, "top"), "component"));
+      sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y);
+      sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, at.x, at.y);
+      int far= Math.abs(((Rectangle) method(a, "caretRect").invoke(a)).x - drawn.x);
+      if (far > 1){ System.out.println("GuiProbe a press on the caret of offset "+i+" moves the caret to offset "+get(a, "caret")+", "+far+" virtual pixels away"); }
     }
   }
   static void caret(Object frame) throws ReflectiveOperationException{
