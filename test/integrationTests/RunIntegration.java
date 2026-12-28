@@ -2453,6 +2453,52 @@ Hello:Main{s->base.Debug#(base.IconsConflict.path+" "+(base.IconsConflict.readSv
 """);
     utils.Err.strCmp("fear:/_base/icons/conflict.svg 48\n", coordinator(root).main(root, stLib));
   }
+  static final Path managerGui= ResolveResource.stLibPath.getParent().resolveSibling("ManagerGui").resolve("manager_gui").resolve("_manager_gui");
+  String managerGuiWith(Path tmp, String main, List<String> jvmArgs, String code) throws InterruptedException{
+    var root= tmp.resolve("manager_gui");
+    UserError.root = root;
+    for (var f : List.of("_rank_app.fear", "logs.fear")){ Fs.writeUtf8(root.resolve("_manager_gui", f), Fs.readUtf8(managerGui.resolve(f))); }
+    Fs.writeUtf8(root.resolve("_manager_gui", "more_mains.fear"), code);
+    var c= coordinator(root);
+    compile(c, root);
+    var out= new StringBuilder();
+    for (var m : main.split(" ")){ Coordinator.startMain(root, stLib, "manager_gui."+m, Optional.empty(), Map.of(), Map.of(), List.of(), jvmArgs, c.sharedClasspath(), out::append).await(); }
+    return out.toString();
+  }
+  @Test void theWindowOfTheManagerShowsEachCharacterThatAMainPrints(@TempDir Path tmp) throws InterruptedException{
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0caf\\u00E9 \\u65E5\\u672C");
+  Thread.sleep(60000);
+""");
+    utils.Err.strCmp("""
+"caf".u"00E9"+(" ".u"65E5 672C")
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(launcher)), """
+Shown: Main{sys -> Block#
+  .let c= {sys.manager.follow "hello"}
+  .do{sys.out.println(Line#(c.await).escape)}
+  .return{c.stop}
+  }
+"""));
+  }
+  @Test void theWindowOfTheManagerCountsTheUnitTestsOfEverySuiteOfAMain(@TempDir Path tmp) throws InterruptedException{
+    utils.Err.strCmp("""
+3 passed, 0 failed, 0 with no result, 1 disabled
+disabled Second at line: 6 in _manager_gui/more_mains.fear
+""", managerGuiWith(tmp, "Both Shown", List.of(), """
+First: base.UnitTests{::
+  .check{"a".assertEq "a"}
+  .check{"b".assertEq "b"}
+  }
+Second: base.UnitTests{::.check{"c".assertEq "c"}
+  .disabledCheck{"d".assertEq "d"}
+  }
+Both: Main{sys -> Block#(First.main sys, Second.main sys)}
+Shown: Main{sys -> Block#
+  .let log= {LogsOf.newestTests(LogsOf#(sys, `Str:"%s"`))!}
+  .return{sys.out.println(TestsText#(LogText#(Files#sys.dataRead.readBytes(log.path))))}
+  }
+""".formatted(tmp.resolve("manager_gui"))));
+  }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
     UserError.root = root;
