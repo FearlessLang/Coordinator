@@ -19,6 +19,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassTransform;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -2275,6 +2278,33 @@ Terminate Name(hello)
     finally{
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
+  }
+  @Test void theInfoOfAPathHoldsOnlyCharactersOfStrWhateverTheNameOfTheGroup(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.FsPaths as FsPaths;
+A: Main{sys -> Block#
+  .let info= { sys.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.info(FsPaths.fromStr `Str:"%s"`) }
+  .let group= { info.getMap.opt "group" .match{.some g -> g.getMsg; .empty -> "no group"} }
+  .return{ sys.out.println(group.u.isStr.str) }
+  }
+""".formatted(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux", Fs.isWindows() ? "C:\\" : "/"));
+    utils.Err.strCmp("True\n", main(root, everyGroupNamed(tmp, "Dom\u00E4nen-Benutzer")));
+  }
+  static List<String> everyGroupNamed(Path tmp, String name){
+    if (Fs.isWindows()){ return List.of(); }
+    var file= "sun/nio/fs/UnixUserPrincipals$User.class";
+    var classes= ClassFile.of();
+    var original= Fs.of(() -> Object.class.getResourceAsStream("/"+file).readAllBytes());
+    var renamed= ClassTransform.transformingMethodBodies(m -> m.methodName().equalsString("getName"), (b, e) -> {
+      if (e instanceof FieldInstruction){ b.pop().loadConstant(name); return; }
+      b.with(e);
+    });
+    var patch= tmp.resolve("patch");
+    Fs.ensureDir(patch.resolve(file).getParent());
+    Fs.of(() -> Fs.write(patch.resolve(file), classes.transformClass(classes.parse(original), renamed)));
+    return List.of("--patch-module=java.base="+patch);
   }
   static void folderLink(Path link, Path target){
     if (!Fs.isWindows()){ Fs.of(() -> Files.createSymbolicLink(link, target)); return; }
