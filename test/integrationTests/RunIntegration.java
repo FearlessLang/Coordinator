@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -31,6 +32,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -2685,6 +2687,19 @@ Shown: Main{sys -> Block#
   .return{sys.out.println(TestsText#(LogText#(Files#sys.dataRead.readBytes(log.path))))}
   }
 """.formatted(tmp.resolve("manager_gui"))));
+  }
+  @Test void theWindowOfTheManagerIsQuickWhenALongTextFollowsManyShortOnes(@TempDir Path tmp){
+    utils.Err.strCmp("98304\n", assertTimeoutPreemptively(Duration.ofSeconds(30), () -> managerGuiWith(tmp, "Shown", List.of(), """
+Arrives: { #(out: Out, text: UStr, times: Nat): Out -> times == 0 ? {
+  .then -> out;
+  .else -> this#(Outs.last(Outs#(out.path, out.parts ++ (Lists#text), out.dropped)), text, times - 1);
+  } }
+Shown: Main{sys -> Block#
+  .let[List[UStr]] short= {(1 =~~= 50000).flow.map{_ -> ("." |).u}.list}
+  .let out= {Arrives#(Outs#("hello", short, 0), ("x".repeat 8192).u, 13)}
+  .return{sys.out.println(Outs.text(out.parts).size)}
+  }
+""")));
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
