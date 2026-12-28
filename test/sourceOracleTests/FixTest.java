@@ -404,6 +404,7 @@ x""", "Renamed lib/DES\u212ATOP.INI to des_top.ini\n", "lib/\nlib/des_top.ini=x\
   }
   @Test void movesAHiddenFolderHoldingTwoNamesEqualAfterCaseChangesToTheFixFolder(@TempDir Path tmp){
     var root= root(tmp);
+    Fs.writeUtf8(root.resolve("keep.txt"), "k");
     Fs.writeUtf8(root.resolve(".a/x"), "lower");
     if (Fs.isLinux()){ Fs.writeUtf8(root.resolve(".a/X"), "upper"); }
     assertEquals(Fs.isLinux() ? "Moved .a to "+tmp.resolve("root_fix").resolve(".a")+"\n" : "", fix(root));
@@ -1114,7 +1115,7 @@ d/notes.txt=n
 d.zip[my_dir/a_file.fear=A:{}<lf>B:{ };notes.txt=n;my_file2.txt=1;my_file.txt=2;]
 """, dump(zip));
     var files= FsDsl.dump(new RealSourceOracleWithZip(disk));
-    assertEquals(files, FsDsl.dump(new RealSourceOracleWithZip(zip)));
+    assertEquals(files.replace("fear:/d/", "fear:/"), FsDsl.dump(new RealSourceOracleWithZip(zip)));
     assertEquals("", fix(disk));
     assertEquals("", fix(zip));
   }

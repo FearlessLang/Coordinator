@@ -30,10 +30,17 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   public MainsInfo(Map<String,Main> mains){ this(mains, List.of(), List.of(), List.of()); }
   public record Main(List<Claim> shortcuts, List<Claim> openWiths, List<Claim> icons){}
   /// An icon, as the source writes the claim, with the chosen extension: named is the extension the source names, empty for an autoselected one.
-  public record Claim(String icon, String diskPath, String zipSteps, String zipEntry, String named, String extension){}
+  public record Claim(String icon, String diskPath, String zipSteps, String zipEntry, String named, String extension){
+    public boolean isSvg(){ return (zipEntry.isEmpty() ? diskPath : zipEntry).endsWith(".svg"); }
+  }
   public interface Choose{ String extension(String main, boolean shortcut, Claim claim); }
   MainsInfo withExtensions(Choose f){
     return new MainsInfo(mains.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> chosen(e.getKey(), e.getValue(), f))), attenuators, dataRead, dataEdit);
+  }
+  /// This MainsInfo, where each unchosen claim has the extension of its matching claim of old.
+  MainsInfo carryChosen(MainsInfo old){
+    return withExtensions((main, shortcut, claim) -> utils.OneOr.opt("matching claim of "+main, Stream.ofNullable(old.mains().get(main))
+      .flatMap(m -> (shortcut ? m.shortcuts() : m.openWiths()).stream()).filter(c -> c.named().isEmpty() && c.icon().equals(claim.icon())).map(Claim::extension)).orElse(""));
   }
   private static Main chosen(String main, Main m, Choose f){ return new Main(chosen(main, m.shortcuts(), true, f), chosen(main, m.openWiths(), false, f), m.icons()); }
   private static List<Claim> chosen(String main, List<Claim> cs, boolean shortcut, Choose f){
@@ -100,9 +107,9 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
       .flatMap(s -> s).gather(DistinctBy.of(TName::s)).toList();
   }
   private static Stream<TName> icons(List<T.C> cs, String kind){ return cs.stream().filter(c -> LiteralDeclarations.claims.contains(c.name()) && c.name().simpleName().equals(kind)).map(c -> Of.name(c.ts().getFirst())); }
-  static MainsInfo of(List<Literal> core, SourceOracle src, SourceOracle stLib){
+  static MainsInfo of(List<Literal> core, SourceOracle src, Path stdLibBase){
     var all= AllLs.of(core).values();
-    var of= new Of(src, stLib);
+    var of= new Of(src, stdLibBase);
     all.stream().sorted(Comparator.comparingInt((Literal l) -> l.cs().size()).thenComparing(l -> l.name().s())).forEach(of::check);
     var mains= all.stream().filter(MainsInfo::isMain).collect(Collectors.toUnmodifiableMap(l -> l.name().s(), of::main));
     var dataEdit= data(core, new TName("base.DataEdit", 0, Pos.unknown));
@@ -115,10 +122,10 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   private static List<String> concrete(List<Literal> core, TName t){ return AllLs.of(core).values().stream().filter(l -> concrete(l, t)).map(l -> l.name().s()).toList(); }
   public static boolean isMain(Literal l){ return concrete(l, LiteralDeclarations.main); }
   private static boolean concrete(Literal l, TName t){ return LiteralDeclarations.has(l.cs(), t) && l.ms().stream().noneMatch(m -> m.sig().abs()); }
-  private record Of(SourceOracle src, SourceOracle stLib){
+  private record Of(SourceOracle src, Path stdLibBase){
     void check(Literal l){
       for (var c : l.cs()){
-        var notAsset= LiteralDeclarations.claims.contains(c.name()) && SourceOracleWithAutoload.imageAsset(src, stLib, name(c.ts().getFirst())).isEmpty();
+        var notAsset= LiteralDeclarations.claims.contains(c.name()) && SourceOracleWithAutoload.imageAsset(src, stdLibBase, name(c.ts().getFirst())).isEmpty();
         if (notAsset){ throw Report.claimIconNotAsset(src, l, c); }
       }
     }
@@ -133,7 +140,7 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
       return claim(name(c.ts().getFirst()), lit.isEmpty() ? "" : lit.substring(1, lit.length()-1)).orElseThrow();
     }
     Optional<Claim> claim(TName icon, String ext){
-      return SourceOracleWithAutoload.imageAsset(src, stLib, icon).map(t -> new Claim(icon.s(), t.diskPath(), t.zipSteps(), t.zipEntry(), ext, ext));
+      return SourceOracleWithAutoload.imageAsset(src, stdLibBase, icon).map(t -> new Claim(icon.s(), t.diskPath(), t.zipSteps(), t.zipEntry(), ext, ext));
     }
     static TName name(T t){ return ((T.RCC)t).c().name(); }
   }

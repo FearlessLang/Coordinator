@@ -2,7 +2,10 @@ package realSourceOracle;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import java.io.UncheckedIOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -27,25 +30,48 @@ public final class BuildWithZip{
   public static boolean isInvisible(RefParent r){
     return AutoloadHandler.components(r.fearPath()).stream().anyMatch(s -> s.startsWith("."));
   }
+  public static Optional<Path> zippedProject(Path folder){
+    List<Path> visible;
+    try (var s= Fs.of(() -> Files.list(folder))){ visible = s.filter(p -> !p.getFileName().toString().startsWith(".")).toList(); }
+    if (visible.size() != 1){ return Optional.empty(); }
+    var only= visible.getFirst();
+    var isZip= only.getFileName().toString().endsWith(".zip") && Files.isRegularFile(only, LinkOption.NOFOLLOW_LINKS);
+    return isZip ? Optional.of(only) : Optional.empty();
+  }
   private final Path root;
-  private final boolean dated;
   private final Since since;
   private final ArrayList<Ref> visibleFiles= new ArrayList<>();
   private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> visKidsByDir= new LinkedHashMap<>();
   private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> dotKidsByDir= new LinkedHashMap<>();
-  BuildWithZip(Path root, boolean dated, Since since){
+  BuildWithZip(Path root, Since since){
     this.root= root.toAbsolutePath().normalize();
-    this.dated= dated;
     this.since= since;
   }
   List<Ref> build(){
-    if (dated){ reqTime(root, Path.of("")); }
-    reqNoEmptyDirs();
+    reqTime(root, Path.of(""));
+    try{ reqNoEmptyDirs(); }
+    catch (UncheckedIOException e){
+      if (e.getCause() instanceof FileSystemException f && f.getFile().endsWith(".")){ checkFolderName(Path.of(f.getFile())); }
+      throw e;
+    }
+    var zip= zippedProject(root);
     Fs.walkV(root, s -> s
-      .filter(p -> !p.equals(root))
+      .filter(p -> !p.equals(root) && !zip.equals(Optional.of(p)))
       .filter(p -> !Fs.isDirectory(p))
       .forEach(this::collectFile)
     );
+    checkKids();
+    zip.ifPresent(this::collectZippedProject);
+    return visibleFiles.stream().sorted(Comparator.comparing(Ref::fearPath)).toList();
+  }
+  private void collectZippedProject(Path zip){
+    visKidsByDir.clear();
+    dotKidsByDir.clear();
+    reqTime(zip, root.relativize(zip));
+    collectBodyDiskZip(root.relativize(zip));
+    checkKids();
+  }
+  private void checkKids(){
     visKidsByDir.forEach((_,kids) -> {
       kids.forEach(BuildWithZip::checkIndividualVisibleSegment);
       checkCollectiveVisible(kids);
@@ -54,7 +80,6 @@ public final class BuildWithZip{
       kids.forEach(BuildWithZip::checkIndividualInvisibleSegment);
       checkCollectiveInvisible(kids);
     });
-    return visibleFiles.stream().sorted(Comparator.comparing(Ref::fearPath)).toList();
   }
   private void collectFile(Path abs){
     var rel= root.relativize(abs);
@@ -65,7 +90,7 @@ public final class BuildWithZip{
       ? Report.invisibleOnlyRegularFilesAndDirs(abs)
       : Report.onlyRegularFilesAndDirs(abs);
     }
-    if (!invisible && dated){ reqTime(abs, rel); }
+    if (!invisible){ reqTime(abs, rel); }
     if (!invisible && rel.getFileName().toString().endsWith(".zip")){ checkTooLong(pe); reqNoSiblingForZipName(rel); collectBodyDiskZip(rel); return; }
     addKids(pe);
     if (!invisible){ visibleFiles.add(pe); }
@@ -86,13 +111,19 @@ public final class BuildWithZip{
       nonEmpty.add(rel.resolveSibling(""));
       if (!Fs.isDirectory(abs)){ return; }
       dirs.add(rel);
-      if (dated && !isInvisible(new PathEntry(root, rel))){ reqTime(abs, rel); }
+      if (!isInvisible(new PathEntry(root, rel))){ reqTime(abs, rel); }
     }));
     dirs.removeAll(nonEmpty);
     for (var d : dirs){
       if (!isInvisible(new PathEntry(root, d.resolveSibling("")))){ throw Report.emptyDirectory(d); }
       addKids(new PathEntry(root, d, since));
     }
+  }
+  /// On Windows, Java enters the folder "a" at the path "a.": when there is no folder "a", a walk ends with an error.
+  private void checkFolderName(Path folder){
+    var kid= new PathEntry(root, root.relativize(folder).resolve("in")).parent();
+    if (isInvisible(kid)){ checkIndividualInvisibleSegment(kid); }
+    checkIndividualVisibleSegment(kid);
   }
   private static void reqTime(Path abs, Path rel){
     var t= Fs.lastModified(abs);

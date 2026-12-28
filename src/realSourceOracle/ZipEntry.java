@@ -19,29 +19,30 @@ import utils.Push;
 //     The last keeps the extension, even it is .zip
 
 //Here Both PathEntry and ZipEntry can be used as Ref for a RealSourceOracleWithZip implements SourceOracle
-public record ZipEntry(Path root, Path local, List<String> segments, List<String> zips, String lastZips, Since since) implements SourceOracle.Ref{
-  @Override public String fearPath(){ return Join.of(Push.of(dropZipExt(PathEntry.localSegments(local)), segments), SourceOracle.root, "/", ""); }
+public record ZipEntry(Path root, Path local, List<String> prefix, List<String> segments, List<String> zips, String lastZips, Since since) implements SourceOracle.Ref{
+  @Override public String fearPath(){ return Join.of(Push.of(prefix, segments), SourceOracle.root, "/", ""); }
   @Override public byte[] loadBytes(){ return since.read(root.resolve(local), () -> ZipLocator.entryBytes(root.resolve(local), zips, lastZips)); }
   @Override public long lastModified(){ return Fs.lastModified(root.resolve(local)); }
   @Override public RuntimeException notUtf8(long line, int offset){ return Report.notUtf8(this, line, offset); }
   @Override public String toString(){ return fearPath(); }
+  public boolean inLibrary(){ return !prefix.isEmpty() || !zips.isEmpty(); }
   boolean expanded(){ return lastZips.endsWith(".zip") && !BuildWithZip.isInvisible(this); }
   static final int maxZipNesting= 64;
   public static List<ZipEntry> allEntryPaths(Path root, Path local, Since since){
     assert root.isAbsolute() && !local.isAbsolute();
     var res= new ArrayList<ZipEntry>();
-    reqCollect(root.resolve(local), root, local, List.of(), since, res);
+    var prefix= BuildWithZip.zippedProject(root).isPresent() ? List.<String>of() : dropZipExt(PathEntry.localSegments(local));
+    reqCollect(root.resolve(local), root, local, prefix, List.of(), since, res);
     reqNoFileUsedAsDirectory(res);
     reqNoFolderForNestedZipName(res);
     return List.copyOf(res);
   }
-  private static void reqCollect(Path diskZip, Path root, Path local, List<String> steps, Since since, ArrayList<ZipEntry> res){
+  private static void reqCollect(Path diskZip, Path root, Path local, List<String> prefix, List<String> steps, Since since, ArrayList<ZipEntry> res){
     if (steps.size() > maxZipNesting){ throw Report.zipNestingTooDeep(diskZip, steps); }
     for (var name : ZipLocator.entryNames(diskZip, steps)){
-      var e= new ZipEntry(root, local, zipsToSegments(steps, name), steps, name, since);
-      if (Stream.of(name.split("/")).anyMatch(s -> s.startsWith("."))){ throw Report.zipProtectedEntryName(diskZip, steps, name); }
+      var e= new ZipEntry(root, local, prefix, zipsToSegments(steps, name), steps, name, since);
       res.add(e);
-      if (e.expanded()){ reqCollect(diskZip, root, local, Push.of(steps, name), since, res); }
+      if (e.expanded()){ reqCollect(diskZip, root, local, prefix, Push.of(steps, name), since, res); }
     }
   }
   private static void reqNoFileUsedAsDirectory(List<ZipEntry> es){

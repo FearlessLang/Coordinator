@@ -17,6 +17,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.function.Consumer;
 
+import core.AllLs;
 import core.B;
 import core.E;
 import core.E.Literal;
@@ -62,7 +63,7 @@ public final class HtmlDocBuilder{
     this.pkgName= pkgName;
     this.htmlPath= htmlPath;
     this.generatesTests= generatesTests;
-    currentByName= core.stream().collect(Collectors.toUnmodifiableMap(Literal::name, l -> l));
+    currentByName= AllLs.of(core);
     core.forEach(this::addNamedLines);
   }
   public void visitAll(E e){ visitAll(e, Optional.empty()); }

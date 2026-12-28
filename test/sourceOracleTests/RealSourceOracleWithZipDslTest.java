@@ -170,14 +170,6 @@ Add and remove a file in the folder, or correct the clock of this computer.
     var root= dated(tmp, aFear+"jjj\n_pkg/.cache/b.txt\niii\nB\n", "_pkg/.cache/b.txt", System.currentTimeMillis()+3_600_000);
     assertEquals(1, new RealSourceOracleWithZip(root).allFiles().size());
   }
-  @Test void okStdLibFileDatedInTheFuture(@TempDir Path tmp){
-    var root= dated(tmp, aFear, "_pkg/a.fear", System.currentTimeMillis()+3_600_000);
-    assertEquals(1, RealSourceOracleWithZip.stdLib(root).allFiles().size());
-  }
-  @Test void okStdLibFileDatedAtTheStartOf1970(@TempDir Path tmp){
-    var root= dated(tmp, aFear, "_pkg/a.fear", 0);
-    assertEquals(1, RealSourceOracleWithZip.stdLib(root).allFiles().size());
-  }
   @Test void okFileDatedAtTheStartOf1970(@TempDir Path tmp){
     var root= dated(tmp, aFear, "_pkg/a.fear", 0);
     assertEquals(1, new RealSourceOracleWithZip(root).allFiles().size());
@@ -543,23 +535,113 @@ supported by compression tools (zip) or version control systems (git).
 
 We check this so that you[###]
 """);}
-  @Test void errZipEntryWithASegmentStartingWithADot(@TempDir Path tmp){
-    var cases= List.of(List.of("z.zip", ".d/a.txt"), List.of("z.zip", "sub/.a.txt"), List.of("z.zip", ".git/refs/"), List.of("z.zip", ".in.zip"), List.of("z.zip/in.zip", ".a.txt"));
+  @Test void okHiddenNamesInsideAZip(@TempDir Path tmp){
+    var cases= List.of(List.of("z.zip", ".d/a.txt", "z/a.fear"), List.of("z.zip", "sub/.a.txt", "z/a.fear"), List.of("z.zip", ".git/refs/", "z/a.fear"), List.of("z.zip", ".in.zip", "z/a.fear"), List.of("z.zip/in.zip", ".a.txt", "z/in/a.fear"));
     for (var c : cases){
-      runErrIOE(tmp.resolve("c"+cases.indexOf(c)), "_pkg/"+c.get(0)+"/a.fear\niii\nA\njjj\n_pkg/"+c.get(0)+"/"+c.get(1)+"\niii\nX\n", """
-Root: [###]
-Path: "_pkg/%s"
-Entry: "%s"
-
-A segment of the name of this zip entry starts with a dot.
-In a folder, Fearless ignores the names starting with a dot.
-In a zip file, every entry is part of the project, so no name starts with a dot.
-Remove this entry from the zip, or rename it.
-
-
-We check this so that you[###]
-""".formatted(c.get(0), c.get(1)));
+      testOk(tmp.resolve("c"+cases.indexOf(c)), "_pkg/"+c.get(0)+"/a.fear\niii\nA\njjj\n_pkg/"+c.get(0)+"/"+c.get(1)+"\niii\nX", "--- fear:/_pkg/"+c.get(2)+"\nA\n");
     }
+  }
+  @Test void errHiddenNameInsideAZip(@TempDir Path tmp){ runErrIOE(tmp, """
+_pkg/z.zip/a.fear
+iii
+A
+jjj
+_pkg/z.zip/.d/con.txt
+iii
+X
+""", """
+[###]
+Path: "_pkg/z/.d/con.txt"
+
+What went wrong
+- A protected name segment uses a Windows reserved device name.
+[###]
+""");}
+  private static final String zippedHello= """
+@hello.fearless
+iii
+
+jjj
+@_hello/a.fear
+iii
+A
+jjj
+@lib/x.zip/_x/b.fear
+iii
+B
+jjj
+@.git/HEAD
+iii
+head
+jjj
+@.DS_Store
+iii
+in
+""";
+  @Test void okAFolderThatHoldsOnlyAZipIsReadAsThatZip(@TempDir Path tmp){ testOk(tmp, zippedHello.replace("@", "My App (1).zip/")+"""
+jjj
+.DS_Store
+iii
+out
+jjj
+.out/logs/a.log
+iii
+log
+jjj
+.git/HEAD
+iii
+other
+""", """
+--- fear:/_hello/a.fear
+A
+--- fear:/hello.fearless
+
+--- fear:/lib/x/_x/b.fear
+B
+""");}
+  @Test void okAZipNextToAnotherVisibleFileIsAFolder(@TempDir Path tmp){ testOk(tmp, zippedHello.replace("@", "z.zip/")+"""
+jjj
+notes.txt
+iii
+N
+""", """
+--- fear:/notes.txt
+N
+
+--- fear:/z/_hello/a.fear
+A
+--- fear:/z/hello.fearless
+
+--- fear:/z/lib/x/_x/b.fear
+B
+""");}
+  @Test void errAFolderThatHoldsOnlyAZipWithABadNameInside(@TempDir Path tmp){ runErrIOE(tmp, """
+My App (1).zip/hello.fearless
+iii
+
+jjj
+My App (1).zip/_hello/Bad.fear
+iii
+A
+""", """
+[###]
+Path: "_hello/Bad.fear"
+
+What went wrong
+- A visible folder/file name starts with an invalid character.
+[###]
+""");}
+  @Test void errAFolderThatHoldsOnlyAFileThatIsNotAZip(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    Fs.ensureDir(root);
+    Fs.writeUtf8(root.resolve("My App (1).zip"), "not a zip\n");
+    var ex= assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root));
+    utils.Err.strCmp("""
+Root: [###]
+Path: "My App (1).zip"
+[###]
+""", ex.getMessage());
   }
   @Test void okProtectedFolderMayHoldAnEmptyZip(@TempDir Path tmp){ testOk(tmp, """
 .tool_cache/e.zip
@@ -988,12 +1070,13 @@ How to fix
 
 We check this so that you[###]
 """);}
-  private static void errHiddenName(Path tmp, String name, String expected){
+  private static void errHiddenName(Path tmp, String name, String expected){ errName(tmp, "_pkg/.d", name, "", expected); }
+  private static void errName(Path tmp, String folder, String name, String inside, String expected){
     var root= tmp.resolve("root").toAbsolutePath().normalize();
     UserError.root = root;
     Fs.writeUtf8(root.resolve("_pkg/a.fear"), "A");
-    var made= root.resolve("_pkg/.d").resolve(Fs.isWindows() ? "made" : name);
-    Fs.writeUtf8(made, "X");
+    var made= root.resolve(folder).resolve(Fs.isWindows() ? "made" : name);
+    Fs.writeUtf8(made.resolve(inside), "X");
     try{
       if (Fs.isWindows()){ Fs.ofV(() -> LongPath.move(LongPath.of(made), LongPath.of(made.getParent(), name))); }
       utils.Err.strCmp(expected, FsDsl.dumpErr(root, assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root))));
@@ -1002,6 +1085,26 @@ We check this so that you[###]
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
   }
+  @Test void errVisibleFolderTrailingDot(@TempDir Path tmp){ errName(tmp, "_pkg", "sub.", "b.txt", """
+Invalid path in this project folder.
+
+Root: [###]
+Path: "_pkg/sub."
+
+What went wrong
+- A visible folder/file name contains an unsupported character: "."[###]
+"""); }
+  @Test void errInvisibleFolderTrailingDot(@TempDir Path tmp){ errName(tmp, "_pkg/.d", "sub.", "b.txt", """
+Invalid path in this project folder.
+
+Root: [###]
+Path: "_pkg/.d/sub."
+
+What went wrong
+- A protected name segment ends with a dot or a space.
+  Some systems/tools trim these, which causes collisions.
+  Bad segment: "sub."[###]
+"""); }
   @Test void errInvisibleTrailingDot(@TempDir Path tmp){ errHiddenName(tmp, "a.", """
 Invalid path in this project folder.
 
@@ -1839,6 +1942,30 @@ Notes Triple[diskPath=_pkg/notes.txt, zipSteps=, zipEntry=]
 ZInBar Triple[diskPath=_pkg/z.zip, zipSteps=, zipEntry=in/bar.png]
 """, Join.of(res.autoloadedAssets().entrySet().stream().map(e -> e.getKey()+" "+e.getValue()), "", "\n", "\n", ""));
   }
+  @Test void okSvgAutoload(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_pkg/a.fear
+iii
+A
+jjj
+_pkg/icons/foo_bar.svg
+iii
+1
+""");
+    var res= SourceOracleWithAutoload.of(new RealSourceOracleWithZip(root), "_pkg", TName::s);
+    utils.Err.strCmp("""
+//@Group "icons"
+IconsFooBar: base.SvgFile{
+  .path: base.Str -> "fear:/_pkg/icons/foo_bar.svg";
+  .diskPath: base.Str -> "_pkg/icons/foo_bar.svg";
+  .zipSteps: base.Str -> "";
+  .zipEntry: base.Str -> "";
+  .originalFileName: base.Str -> "foo_bar.svg";
+}
+""", res.newRefs().getFirst().loadString());
+  }
   @Test void okImageAssetByTypeName(@TempDir Path tmp){
     var root= tmp.resolve("root");
     var std= tmp.resolve("std");
@@ -1868,19 +1995,36 @@ jjj
 icons/conflict.png
 iii
 3
+jjj
+icons/animal/kiwi_sleeping.svg
+iii
+5
+jjj
+icons/animal_kiwi/big.jpg
+iii
+6
+jjj
+icons/notes.txt
+iii
+7
 """);
     var src= new RealSourceOracleWithZip(root);
-    var stLib= new RealSourceOracleWithZip(std);
-    Function<String,String> asset= n -> ""+SourceOracleWithAutoload.imageAsset(src, stLib, new TName(n, 0, Pos.unknown));
+    Fs.ofV(() -> Fs.setLastModifiedTime(std.resolve("icons/conflict.png"), FileTime.fromMillis(System.currentTimeMillis()+3_600_000)));
+    Function<String,String> asset= n -> ""+SourceOracleWithAutoload.imageAsset(src, std, new TName(n, 0, Pos.unknown));
     utils.Err.strCmp("""
 Optional[Triple[diskPath=_a/icons/foo.png, zipSteps=, zipEntry=]]
 Optional[Triple[diskPath=_b/x.zip, zipSteps=y.zip, zipEntry=bar.png]]
 Optional[Triple[diskPath=icons/conflict.png, zipSteps=, zipEntry=]]
+Optional[Triple[diskPath=icons/animal/kiwi_sleeping.svg, zipSteps=, zipEntry=]]
+Optional[Triple[diskPath=icons/animal_kiwi/big.jpg, zipSteps=, zipEntry=]]
 Optional.empty
 Optional.empty
 Optional.empty
 Optional.empty
-""", Join.of(Stream.of("a.IconsFoo", "b.XYBar", "base.IconsConflict", "a.Foo", "a.A", "base.Str", "b.IconsNotes").map(asset), "", "\n", "\n", ""));
+Optional.empty
+Optional.empty
+Optional.empty
+""", Join.of(Stream.of("a.IconsFoo", "b.XYBar", "base.IconsConflict", "base.IconsAnimalKiwiSleeping", "base.IconsAnimalKiwiBig", "a.Foo", "a.A", "base.Str", "b.IconsNotes", "base.IconsNotes", "base.IconsAnimal", "base.Conflict").map(asset), "", "\n", "\n", ""));
   }
   // A .fear file with invalid UTF-8 bytes fails loudly (Files.readString is strict) when
   // read directly off disk. The same bytes, read through a zip entry, must fail the same
