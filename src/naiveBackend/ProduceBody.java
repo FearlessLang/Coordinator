@@ -70,7 +70,7 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
     }
     if (!lit.infName() || lit.onlyImmCapture().inner){ b.generateInterface(lit, true, place); }
     sb.a("new ").a(b.ifaceNameFor(lit, place)).a("(){");
-    if (b.isRepr(lit)){ sb.a("final ReprCache _reprCache= new ReprCache(); public ReprCache _reprCache(){ return _reprCache; }\n"); }
+    if (b.isRepr(lit)){ sb.a("final Cache _reprCache= new Cache(); public Cache _reprCache(){ return _reprCache; }\n"); }
     sb.a(b.nameMethod(lit, "public"));
     for (var m : lit.ms()){
       if (!m.sig().origin().equals(lit.name()) || m.sig().abs()){ continue; }
