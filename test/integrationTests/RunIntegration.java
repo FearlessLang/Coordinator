@@ -1432,6 +1432,89 @@ imm Cache#(_) error line: [###] in file caching.fear
 imm A13CacheFunction.main(_) error line: 36 in file _p/_rank_app.fear
 """, coordinator(root).main(root, stLib));
   }
+  @Test void aStackTraceNamesTheFramesOfALambdaAfterTheMethodOfTheNamedLiteralItIsWrittenIn(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Error as Error;
+use base.Void as Void;
+use base.Nat as Nat;
+use base.MF as MF;
+Foo:{ .go(n: Nat): Void -> Error.msg "boom" }
+Run:{ #(f: mut MF[Void]): Void -> f# }
+Job:{ .run(n: Nat): Void }
+Capturing:{ .job: Job -> A1:Job{ .run(n) -> Run#{Foo.go(n)} } }
+NotCapturing:{ .job: Job -> A2:Job{ .run(n) -> Run#{Foo.go(5)} } }
+M1:Main{s -> Capturing.job.run(5)}
+M2:Main{s -> NotCapturing.job.run(5)}
+""");
+    utils.Err.strCmp("""
+boom
+imm Foo.go(_) error line: 6 in file _p/_rank_app.fear
+imm A1.run(_) error line: 9 in file _p/_rank_app.fear
+imm Run#(_) error line: 7 in file _p/_rank_app.fear
+imm A1.run(_) error line: 9 in file _p/_rank_app.fear
+imm M1.main(_) error line: 11 in file _p/_rank_app.fear
+boom
+imm Foo.go(_) error line: 6 in file _p/_rank_app.fear
+imm A2.run(_) error line: 10 in file _p/_rank_app.fear
+imm Run#(_) error line: 7 in file _p/_rank_app.fear
+imm A2.run(_) error line: 10 in file _p/_rank_app.fear
+imm M2.main(_) error line: 12 in file _p/_rank_app.fear
+""", coordinator(root).main(root, stLib));
+  }
+  @Test void aStackTraceNamesTheFramesOfAnInheritedMethodOnlyAfterTheTypeThatDeclaresIt(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Error as Error;
+use base.Void as Void;
+Job:{ .run: Void }
+Failing:{ .run: Void -> Error.msg "boom" }
+OneParent:Failing{ }
+TwoParents:Job,Failing{ }
+WithOther:Job,Failing{
+  .other: Void -> this.run;
+  }
+M1:Main{s -> OneParent.run}
+M2:Main{s -> TwoParents.run}
+M3:Main{s -> WithOther.run}
+""");
+    utils.Err.strCmp("""
+boom
+imm Failing.run error line: 5 in file _p/_rank_app.fear
+imm M1.main(_) error line: 11 in file _p/_rank_app.fear
+boom
+imm Failing.run error line: 5 in file _p/_rank_app.fear
+imm M2.main(_) error line: 12 in file _p/_rank_app.fear
+boom
+imm Failing.run error line: 5 in file _p/_rank_app.fear
+imm M3.main(_) error line: 13 in file _p/_rank_app.fear
+""", coordinator(root).main(root, stLib));
+  }
+  @Test void aGroupMayDifferOnlyByCaseFromTheNameOfAFolderOfAssets(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+//@Group "Texts"
+Door:{}
+Hello:Main{s -> base.Debug#("hi")}
+jjj
+_p/texts/foo.txt
+iii
+foo
+""");
+    utils.Err.strCmp("hi\n", coordinator(root).main(root, stLib));
+  }
   @Test void aProcessStartedByAMainWritesIntoTheLogOfThatMain(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
