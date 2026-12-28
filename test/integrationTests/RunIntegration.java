@@ -1129,8 +1129,9 @@ zeroMemo
     }
     return jar;
   }
-  List<String> probe(Path tmp, String project, String mode) throws IOException{
-    var out= main(freshIntegrationRoot(project), List.of("-XX:-DoEscapeAnalysis", "-javaagent:"+probeJar(tmp)+"="+mode));
+  List<String> probe(Path tmp, String project, String mode) throws IOException{ return probe(tmp, freshIntegrationRoot(project), mode); }
+  List<String> probe(Path tmp, Path root, String mode) throws IOException{
+    var out= main(root, List.of("-XX:-DoEscapeAnalysis", "-javaagent:"+probeJar(tmp)+"="+mode));
     return out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l.substring("GuiProbe ".length())).toList();
   }
   void stillFrameAllocates(Path tmp, String project, String expected) throws IOException{
@@ -6433,8 +6434,7 @@ Foo:Main, Shortcut[IconsHalf], OpenWith[base.IconsAnimalKiwiSleeping]{sys->sys.g
     return root;
   }
   @Test void aWindowStartsWithTheSvgIconOfItsMain(@TempDir Path tmp) throws IOException{
-    var out= main(svgProject(tmp, halfRed("0 0 48 48")), List.of("-javaagent:"+probeJar(tmp)+"=icon"));
-    utils.Err.strCmp("GuiProbe 256x256 ffff0000 0\n", out);
+    assertEquals(List.of("256x256 ffff0000 0"), probe(tmp, svgProject(tmp, halfRed("0 0 48 48")), "icon"));
   }
   @Test void anIconWithABrokenImageCompiles(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """
