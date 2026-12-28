@@ -1893,10 +1893,6 @@ Calc:{
   @Test void aZippedProjectCompilesAsTheSameProjectInAFolder(@TempDir Path tmp) throws Exception{
     var folder= claimsProject(tmp, """
 Foo:Main, Shortcut[IconsFoo]{s->base.Debug#(`foo`)}
-jjj
-.old/_gone/_rank_app.fear
-iii
-Gone:{}
 """);
     var root= zipped(folder, tmp.resolve("zipped"), "My App (1).zip");
     Fs.writeUtf8(root.resolve(".out").resolve("logs").resolve("_base").resolve("log.log"), "");
