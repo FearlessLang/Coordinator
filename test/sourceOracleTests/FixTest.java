@@ -1115,7 +1115,7 @@ d/notes.txt=n
 d.zip[my_dir/a_file.fear=A:{}<lf>B:{ };notes.txt=n;my_file2.txt=1;my_file.txt=2;]
 """, dump(zip));
     var files= FsDsl.dump(new RealSourceOracleWithZip(disk));
-    assertEquals(files, FsDsl.dump(new RealSourceOracleWithZip(zip)));
+    assertEquals(files.replace("fear:/d/", "fear:/"), FsDsl.dump(new RealSourceOracleWithZip(zip)));
     assertEquals("", fix(disk));
     assertEquals("", fix(zip));
   }

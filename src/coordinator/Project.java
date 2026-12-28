@@ -221,7 +221,7 @@ final class Project{
   }
   static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon, Since since){
     var inProject= !icon.icon().startsWith(base+".");
-    var file= (inProject ? folder : stdLibBase).resolve(icon.diskPath());
+    var file= icon.diskPath().isEmpty() ? BuildWithZip.zippedProject(folder).orElseThrow() : (inProject ? folder : stdLibBase).resolve(icon.diskPath());
     var steps= icon.zipSteps().isEmpty() ? List.<String>of() : List.of(icon.zipSteps().split(";"));
     return (inProject ? since : Since.anyTime).read(file, () -> icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry()));
   }

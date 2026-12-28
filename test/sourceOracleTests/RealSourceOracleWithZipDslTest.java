@@ -557,6 +557,92 @@ What went wrong
 - A protected name segment uses a Windows reserved device name.
 [###]
 """);}
+  private static final String zippedHello= """
+@hello.fearless
+iii
+
+jjj
+@_hello/a.fear
+iii
+A
+jjj
+@lib/x.zip/_x/b.fear
+iii
+B
+jjj
+@.git/HEAD
+iii
+head
+jjj
+@.DS_Store
+iii
+in
+""";
+  @Test void okAFolderThatHoldsOnlyAZipIsReadAsThatZip(@TempDir Path tmp){ testOk(tmp, zippedHello.replace("@", "My App (1).zip/")+"""
+jjj
+.DS_Store
+iii
+out
+jjj
+.out/logs/a.log
+iii
+log
+jjj
+.git/HEAD
+iii
+other
+""", """
+--- fear:/_hello/a.fear
+A
+--- fear:/hello.fearless
+
+--- fear:/lib/x/_x/b.fear
+B
+""");}
+  @Test void okAZipNextToAnotherVisibleFileIsAFolder(@TempDir Path tmp){ testOk(tmp, zippedHello.replace("@", "z.zip/")+"""
+jjj
+notes.txt
+iii
+N
+""", """
+--- fear:/notes.txt
+N
+
+--- fear:/z/_hello/a.fear
+A
+--- fear:/z/hello.fearless
+
+--- fear:/z/lib/x/_x/b.fear
+B
+""");}
+  @Test void errAFolderThatHoldsOnlyAZipWithABadNameInside(@TempDir Path tmp){ runErrIOE(tmp, """
+My App (1).zip/hello.fearless
+iii
+
+jjj
+My App (1).zip/_hello/Bad.fear
+iii
+A
+""", """
+[###]
+Path: "_hello/Bad.fear"
+
+What went wrong
+- A visible folder/file name starts with an invalid character.
+[###]
+""");}
+  @Test void errAFolderThatHoldsOnlyAFileThatIsNotAZip(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    Fs.ensureDir(root);
+    Fs.writeUtf8(root.resolve("My App (1).zip"), "not a zip\n");
+    var ex= assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root));
+    utils.Err.strCmp("""
+Root: [###]
+Path: "My App (1).zip"
+[###]
+""", ex.getMessage());
+  }
   @Test void okProtectedFolderMayHoldAnEmptyZip(@TempDir Path tmp){ testOk(tmp, """
 .tool_cache/e.zip
 iii
