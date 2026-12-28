@@ -37,6 +37,10 @@ final class BytecodeLineFix{
       +sb.toString();
     return a(s);
   }
+  BytecodeLineFix bridge(String s){
+    lineMap.put(javaLine, 0);
+    return a(s);
+  }
   void patchOne(ClassFile cf, Path classFile){
     var xform= ClassTransform
       .dropping(e -> e instanceof SourceFileAttribute)

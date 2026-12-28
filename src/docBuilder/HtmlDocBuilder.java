@@ -32,6 +32,7 @@ import metaParser.Frame;
 import metaParser.Message;
 import metaParser.Span;
 import offensiveUtils.Require;
+import realSourceOracle.SourceOracleWithAutoload;
 import tools.Fs;
 import tools.SourceOracle;
 import userMessages.Report;
@@ -211,6 +212,7 @@ public final class HtmlDocBuilder{
   void checkDirective(Directive d, HashMap<String,String> names, ArrayList<String> problems){
     var wrong= switch (d){
       case Directive.Broken b -> Optional.of(b.problem());
+      case Directive.Named _ when d.at().file().toString().endsWith(SourceOracleWithAutoload.autoloadFileSuffix) -> Optional.<String>empty();
       case Directive.Named(_, var g) -> Optional.ofNullable(names.putIfAbsent(g.toLowerCase(Locale.ROOT), g)).filter(first -> !first.equals(g)).map(first -> caseOnly.formatted(g, first));
       case Directive.Under _ -> Optional.<String>empty();
     };

@@ -119,7 +119,7 @@ public final class Backend{
     var o= m.sig().origin();
     if (o.s().equals("base.Named")){ sb.a(nameMethod(l, "default")); return; }
     if (!o.equals(l.name())){
-      if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(heir(l, m))+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
+      if (clashes(l, m)){ sb.bridge("  default Object "+jName+paramsSig(m)+"{ return "+typeName(heir(l, m))+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
       return;
     }
     sb.a("  default Object "+jName+paramsSig(m)+"{\n");
@@ -128,7 +128,7 @@ public final class Backend{
       return;
     }
     tools.checks().checkTopMethod(m, decTypeName(l.name(), place), jName, hasInstance(l));
-    new ProduceBody(sb, this, l.thisName(), m, place.isEmpty() ? decTypeName(l.name())+"$$$"+jName : place).emitBody();
+    new ProduceBody(sb, this, l.thisName(), m, l.infName() ? place : decTypeName(l.name())+"$$$"+jName).emitBody();
   }
   private boolean clashes(Literal l, M m){
     var o= dec(m.sig().origin());
