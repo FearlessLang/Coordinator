@@ -35,7 +35,6 @@ public record ProgrammaticMain(StringBuilder out, StringBuilder err, Map<String,
     files.forEach((path, text) -> Fs.writeUtf8(project.resolve(path), text));
     var baseCache= dest.resolve("baseCache");
     var c= new Coordinator(){
-      @Override public Path stdLibBase(){ return stdLib; }
       @Override public Optional<Path> baseCachePath(){ return Optional.of(baseCache); }
     };
     if (builtBases.add(baseCache)){ c.buildBaseCache(stdLib, dest.resolve("baseScratch"), baseCache, false); }

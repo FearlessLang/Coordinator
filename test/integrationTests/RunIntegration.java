@@ -108,15 +108,13 @@ final class RunIntegration{
     return new Coordinator(){
       @Override public Path modsPath(){ return ResolveResource.coordinatorJars; }
       @Override public Optional<Path> baseCachePath(){ return Optional.of(baseCache); }
-      @Override public Path stdLibBase(){ return ResolveResource.stLibPath; }
       @Override public void backend(BackendTools tools){
         duringCompile.run();
         Coordinator.super.backend(tools);
       }
       @Override public String runAllMains(Path p, Path stdLibBase, String pkgName) throws InterruptedException{
-        return Coordinator.runMains(Push.of(Coordinator.runData(p, stdLibBase), jvmArgs), Push.of(p.resolve(Coordinator.outDir), sharedClasspath()), "_"+pkgName+".Main", this::mainEnded);
+        return Coordinator.runMains(Push.of(Coordinator.runData(p, stdLibBase), jvmArgs), Push.of(p.resolve(Coordinator.outDir), sharedClasspath()), "_"+pkgName+".Main", exitCodes::add);
       }
-      @Override public void mainEnded(int exitCode){ exitCodes.add(exitCode); }
     };
   }
   static void compile(Coordinator c, Path root){
@@ -574,7 +572,7 @@ Waiter: Main{sys -> Block#
     utils.Err.strCmp("", out);
   }
   @Test void drawingIsTheDrawingLineOfThisMachine(@TempDir Path tmp) throws InterruptedException{
-    var line= coordinator(tmp).drawing();
+    var line= Coordinator.runMains(List.of("--enable-native-access=ALL-UNNAMED"), coordinator(tmp).sharedClasspath(), "_base.Vk", _ -> {}).strip();
     utils.Err.strCmp(line.startsWith("CPU: ") ? "CPU: [###]." : "Vulkan on \"[###]\" ([###], Vulkan [###]).", line);
   }
   @Test void testDocs(){
@@ -612,7 +610,6 @@ App:Main{s->Debug#("hi")}
     return new Coordinator(){
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
-      @Override public Path stdLibBase(){ return base.stdLibBase(); }
       @Override public List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, Path out, boolean testable, Consumer<Runnable> writes){
         frontends.add(pkgName);
         return Coordinator.super.frontend(pkgName, files, oracle, other, vres, out, testable, writes);
@@ -956,7 +953,6 @@ Cases:{
     compile(new Coordinator(){
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
-      @Override public Path stdLibBase(){ return base.stdLibBase(); }
       @Override public void backend(BackendTools tools){
         new Backend(genJava, tools).produceJavaCode();
         Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+tools.pkgName()+".jar"), "");
@@ -999,7 +995,6 @@ Applog: FileLog{}
     compile(new Coordinator(){
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
-      @Override public Path stdLibBase(){ return base.stdLibBase(); }
       @Override public void backend(BackendTools tools){
         new Backend(genJava, tools).produceJavaCode();
         Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+tools.pkgName()+".jar"), "");
@@ -4259,9 +4254,9 @@ b
 """, c.main(root, stLib));
     var cp= Push.of(root.resolve(Coordinator.outDir), c.sharedClasspath());
     var out= new StringBuilder();
-    assertEquals(1, Coordinator.startProgram(Coordinator.runData(root, c.stdLibBase()), cp, "_col.Main", out::append).await(), out::toString);
-    assertEquals(1, Coordinator.startMain(root, c.stdLibBase(), "col.A", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
-    assertEquals(0, Coordinator.startMain(root, c.stdLibBase(), "col.B", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
+    assertEquals(1, Coordinator.startProgram(Coordinator.runData(root, stLib), cp, "_col.Main", out::append).await(), out::toString);
+    assertEquals(1, Coordinator.startMain(root, stLib, "col.A", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
+    assertEquals(0, Coordinator.startMain(root, stLib, "col.B", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
   }
   @Test void aMainEndingWithAJavaErrorExitsWith1() throws InterruptedException{
     var root= ResolveResource.integrationTests.resolve("runRecursion");

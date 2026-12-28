@@ -118,9 +118,8 @@ public interface Coordinator{
     return sb.toString();
   }
   default String runAllMains(Path project, Path stdLibBase, String pkgName) throws InterruptedException{
-    return runMains(Push.of(runData(project, stdLibBase), "-Dapple.awt.application.name="+project.getFileName()), Push.of(project.resolve(outDir), sharedClasspath()), "_"+pkgName+".Main", this::mainEnded);
+    return runMains(Push.of(runData(project, stdLibBase), "-Dapple.awt.application.name="+project.getFileName()), Push.of(project.resolve(outDir), sharedClasspath()), "_"+pkgName+".Main", _ -> {});
   }
-  default void mainEnded(int exitCode){}
   /// Writes _base.info, _base.jar, _base.html and _base.txt into baseCache; the backend writes base into out.
   default void buildBaseCache(Path stdLibBase, Path out, Path baseCache, boolean testable){
     Fs.ensureDir(baseCache);
@@ -143,7 +142,6 @@ public interface Coordinator{
       throw UserError.cacheCorruptedOrCrash(e);
     }
   }
-  default String drawing() throws InterruptedException{ return runMains(List.of("--enable-native-access=ALL-UNNAMED"), sharedClasspath(), "_base.Vk", _ -> {}).strip(); }
   static ChildJvm startMain(Path project, Path base, String main, Optional<Path> input, Map<String,Path> mounts, Map<String,Path> locks, List<String> attenuators, List<String> desk, List<Path> sharedClasspath, Consumer<String> out){
     var jvmArgs= new ArrayList<>(runData(project, base));
     input.ifPresent(i -> jvmArgs.add("-DfearlessInput.file="+PathClassLoader.argOf(i)));
@@ -174,7 +172,6 @@ public interface Coordinator{
     Fs.ensureDir(path);
     return path;
   }
-  default Path stdLibBase(){ return JavacTool.reqAppDir(Violation::mustUseLauncher).resolve("stdLib").resolve("base"); }
   default Optional<Path> baseCachePath(){ return Optional.empty(); }
   default List<Path> sharedClasspath(){
     return Stream.concat(Stream.of(modsPath()), baseCachePath().stream()).toList();
