@@ -25,6 +25,7 @@ import core.T;
 import core.TName;
 import tools.Fs;
 import utils.Join;
+import utils.Range;
 import utils.Pos;
 
 public final class Backend{
@@ -66,7 +67,10 @@ public final class Backend{
       .a("public interface "+iface+extendsClause(l)+"{\n");
     for (var m : l.ms()){ emitTopMethod(sb, l, m, abstractOnly, place); }
     var hasInstance= !abstractOnly && hasInstance(l);
-    if (isRepr(l)){ sb.a("  Cache _reprCache();\n"); }
+    if (isRepr(l)){
+      sb.a("  Object _reprCacheGet(Object k, java.util.function.Supplier<Object> f, long time);\n");
+      sb.a("  void _reprCacheFlush();\n");
+    }
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+cacheField(l)+logField(l)+"}\n"); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
     if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.defaultIcon(l))); }
@@ -82,8 +86,11 @@ public final class Backend{
   }
   private static boolean implementsType(Literal l, String name, int arity){ return LiteralDeclarations.has(l.cs(), new TName(name, arity, Pos.unknown)); }
   private static String cacheField(Literal l){
-    var isCache= IntStream.range(1, 4).anyMatch(n -> implementsType(l, "base.CacheF", n) || implementsType(l, "base.CacheMemo", n));
-    return isCache ? " final _base.Cache _cache= new _base.Cache(); public _base.Cache _cache(){ return _cache; }" : "";
+    for (int shape : Range.of(0, 3)){
+      var t= "_base.Cache"+shape;
+      if (implementsType(l, "base.CacheF", shape+1) || implementsType(l, "base.CacheMemo", shape+1)){ return " final "+t+" _cache= new "+t+"(1, this); public "+t+" _cache"+shape+"(){ return _cache; }"; }
+    }
+    return "";
   }
   private String logField(Literal l){
     if (!implementsType(l, "base.FileLog", 0)){ return ""; }
