@@ -1839,6 +1839,30 @@ Notes Triple[diskPath=_pkg/notes.txt, zipSteps=, zipEntry=]
 ZInBar Triple[diskPath=_pkg/z.zip, zipSteps=, zipEntry=in/bar.png]
 """, Join.of(res.autoloadedAssets().entrySet().stream().map(e -> e.getKey()+" "+e.getValue()), "", "\n", "\n", ""));
   }
+  @Test void okSvgAutoload(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_pkg/a.fear
+iii
+A
+jjj
+_pkg/icons/foo_bar.svg
+iii
+1
+""");
+    var res= SourceOracleWithAutoload.of(new RealSourceOracleWithZip(root), "_pkg", TName::s);
+    utils.Err.strCmp("""
+//@Group "icons"
+IconsFooBar: base.SvgFile{
+  .path: base.Str -> "fear:/_pkg/icons/foo_bar.svg";
+  .diskPath: base.Str -> "_pkg/icons/foo_bar.svg";
+  .zipSteps: base.Str -> "";
+  .zipEntry: base.Str -> "";
+  .originalFileName: base.Str -> "foo_bar.svg";
+}
+""", res.newRefs().getFirst().loadString());
+  }
   @Test void okImageAssetByTypeName(@TempDir Path tmp){
     var root= tmp.resolve("root");
     var std= tmp.resolve("std");

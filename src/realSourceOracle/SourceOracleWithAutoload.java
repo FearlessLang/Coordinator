@@ -26,7 +26,10 @@ public record SourceOracleWithAutoload(SourceOracle base, Ref autoload, URI auto
   }
   public static final String autoloadFileSuffix= "/autoloaded_assets.fear";
   static final AutoloadHandler image= new AutoloadHandler(p -> p.endsWith(".png") || p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".gif") || p.endsWith(".bmp"), new TName("base.ImageFile", 0, Pos.unknown));
-  public static final List<AutoloadHandler> handlers= List.of(new AutoloadHandler(p -> p.endsWith(".txt"), new TName("base.TxtFile", 0, Pos.unknown)), image);
+  public static final List<AutoloadHandler> handlers= List.of(
+    new AutoloadHandler(p -> p.endsWith(".txt"), new TName("base.TxtFile", 0, Pos.unknown)),
+    new AutoloadHandler(p -> p.endsWith(".svg"), new TName("base.SvgFile", 0, Pos.unknown)),
+    image);
   private record Generated(String text, Map<String,Triple> autoloadedAssets){}
   public static Res of(SourceOracle base, String pkgName, Function<TName,String> names){ return of(base, pkgName, Ref::fearPath, names); }
   public static Res ofBase(SourceOracle stLib){
