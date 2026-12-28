@@ -985,6 +985,16 @@ Applog: FileLog{}
 """, Join.of(logFiles, "", "\n", "\n"));
   }
   @Test void testAssets(){ testOk("testAssets");}
+  @Test void aPackageWith3000TextAssetsReadsItsLastOne(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Debug as Debug;
+use base.StrCleaners as StrCleaners;
+App:Main{s->Debug#(NotesNote2999.readStr(s.assetRead, StrCleaners.utf8))}
+""");
+    IntStream.range(0, 3000).forEach(i -> Fs.writeUtf8(root.resolve("_p", "notes", "note"+i+".txt"), "text "+i));
+    utils.Err.strCmp("text 2999\n", main(root, List.of()));
+  }
   private Path theOneLogFile(Path dir, String prefix) throws IOException{
     try (var files= Fs.list(dir)){
       var found= files.filter(p -> p.getFileName().toString().startsWith(prefix)).toList();
@@ -5925,6 +5935,14 @@ LETS  .do{base.Debug#(x0 + x199)}
   .done}
 """.replace("LETS", IntStream.range(0, 200).mapToObj(i -> "  .let[Nat] x"+i+" = {"+i+"}\n").collect(Collectors.joining())));
     utils.Err.strCmp("199\n", main(root, List.of()));
+  }
+  @Test void aStringLiteralOf70000CharactersRuns(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Debug as Debug;
+App:Main{s->Debug#(`TEXT`.size)}
+""".replace("TEXT", "a".repeat(70_000)));
+    utils.Err.strCmp("70000\n", main(root, List.of()));
   }
   Coordinator.ProjectState state(Path root){ return coordinator(root).state(root, "code"); }
   static void touch(Path file){ Fs.writeUtf8(file, Fs.readUtf8(file), Fs.lastModified(file.getParent().getParent().resolve(Coordinator.outDir).resolve("compile_start.txt"))); }
