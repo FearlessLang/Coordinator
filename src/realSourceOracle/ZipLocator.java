@@ -42,12 +42,15 @@ public final class ZipLocator{
     }
   }
   private static List<String> reqHeaders(Path diskZip, List<String> steps, byte[] bytes, List<String> names){
-    var times= times(bytes!=null ? bytes : Fs.of(() -> Fs.readAllBytes(diskZip))).orElseThrow(() -> Report.zipCentralDirectory(diskZip, steps));
+    var heads= heads(bytes!=null ? bytes : Fs.of(() -> Fs.readAllBytes(diskZip))).orElseThrow(() -> Report.zipCentralDirectory(diskZip, steps));
     var now= System.currentTimeMillis();
-    times.forEach((n, t) -> { if (t > now+futureTolerance){ throw Report.zipEntryDateInTheFuture(diskZip, steps, n, t, now); } });
+    heads.forEach((n, h) -> {
+      if (h.link){ throw Report.zipSymbolicLink(diskZip, steps, n); }
+      if (h.utc() > now+futureTolerance){ throw Report.zipEntryDateInTheFuture(diskZip, steps, n, h.utc(), now); }
+    });
     return names;
   }
-  private record Head(String name, int method, int time, int date, long crc, long csize, long usize, int at){
+  record Head(String name, boolean link, int method, int time, int date, long crc, long csize, long usize, int at){
     boolean agrees(ByteBuffer b, java.util.zip.ZipEntry e){
       var sameHeader= b.getInt(at)==0x04034b50 && name.equals(new String(b.array(), at+30, b.getShort(at+26) & 0xFFFF, UTF_8));
       var sameFields= (b.getShort(at+8) & 0xFFFF)==method && (b.getShort(at+10) & 0xFFFF)==time && (b.getShort(at+12) & 0xFFFF)==date;
@@ -63,7 +66,7 @@ public final class ZipLocator{
       return day.atStartOfDay().plusHours(time>>11).plusMinutes(time>>5 & 0x3F).plusSeconds((time & 0x1F)*2).toInstant(ZoneOffset.UTC).toEpochMilli();
     }
   }
-  static Optional<Map<String,Long>> times(byte[] all){
+  static Optional<Map<String,Head>> heads(byte[] all){
     var local= new ArrayList<java.util.zip.ZipEntry>();
     try{
       try (var zin= new ZipInputStream(new ByteArrayInputStream(all), UTF_8)){ for (var e= zin.getNextEntry(); e != null; e = zin.getNextEntry()){ local.add(e); } }
@@ -71,15 +74,13 @@ public final class ZipLocator{
       var central= new LinkedHashMap<String,Head>();
       var heads= central(b);
       heads.forEach(c -> central.put(c.name, c));
-      var res= new LinkedHashMap<String,Long>();
-      heads.forEach(c -> res.put(c.name, c.utc()));
       var ok= heads.size()==local.size() && central.size()==local.size() && local.stream().allMatch(e -> central.containsKey(e.getName()) && central.get(e.getName()).agrees(b, e));
       var next= 0;
       for (var c : heads.stream().sorted(Comparator.comparingInt(Head::at)).toList()){
         if (!ok || c.at!=next){ return Optional.empty(); }
         next = c.end(b);
       }
-      return Optional.<Map<String,Long>>of(res).filter(_ -> ok);
+      return Optional.<Map<String,Head>>of(central).filter(_ -> ok);
     }
     catch (IOException|IllegalArgumentException|IndexOutOfBoundsException|ArithmeticException _){ return Optional.empty(); }
   }
@@ -100,7 +101,7 @@ public final class ZipLocator{
       if (b.getInt(p) != 0x02014b50){ throw new IndexOutOfBoundsException(); }
       var name= b.getShort(p+28) & 0xFFFF;
       var u= new long[]{b.getInt(p+16), b.getInt(p+20), b.getInt(p+24), b.getInt(p+42)};
-      res.add(new Head(new String(b.array(), p+46, name, UTF_8), b.getShort(p+10) & 0xFFFF, b.getShort(p+12) & 0xFFFF, b.getShort(p+14) & 0xFFFF, u[0] & 0xFFFFFFFFL, u[1] & 0xFFFFFFFFL, u[2] & 0xFFFFFFFFL, Math.toIntExact(u[3] & 0xFFFFFFFFL)));
+      res.add(new Head(new String(b.array(), p+46, name, UTF_8), (b.getShort(p+40) & 0xF000) == 0xA000, b.getShort(p+10) & 0xFFFF, b.getShort(p+12) & 0xFFFF, b.getShort(p+14) & 0xFFFF, u[0] & 0xFFFFFFFFL, u[1] & 0xFFFFFFFFL, u[2] & 0xFFFFFFFFL, Math.toIntExact(u[3] & 0xFFFFFFFFL)));
       p += 46+name+(b.getShort(p+30) & 0xFFFF)+(b.getShort(p+32) & 0xFFFF);
     }
     return res;
