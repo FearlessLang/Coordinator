@@ -456,14 +456,14 @@ MyTests: UnitTests {::
   @Test void infosFromStrOfAMapAllocatesInProportionToTheText(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
   .check{Infos.fromStr("{" + (UpTo#10_000 .flow.map{n -> `"` + n + `":"v"`}.join ",") + "}").getMap.size.assertEq 10_000}
 """); }
-  @Test void eSetRemoveAllocatesInProportionToTheRemovedElementsWhenElementsShareAHash(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  @Test void eSetRemoveOfTheCellsOfAGridAllocatesInProportionToTheRemovedCells(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
   .check{Block#
     .let s= {Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY)}
     .do{Cells#20_000 .flow.for(s, {cells, c -> cells.remove c .void})}
     .return{s.size.assertEq 0}
     }
 """); }
-  @Test void eSetRemoveIfAllocatesInProportionToTheElementsWhenElementsShareAHash(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  @Test void eSetRemoveIfOfTheCellsOfAGridAllocatesInProportionToTheCells(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
   .check{Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY).removeIf{c -> c.x < 100}.size.assertEq 10_000}
 """); }
   //every main runs under base.NoManager, Child and Failing on their own first; every process Parent starts keeps that attenuator and adds its own
