@@ -47,6 +47,7 @@ import java.util.jar.Attributes;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import java.util.function.IntBinaryOperator;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -3889,6 +3890,18 @@ Foo:Opener, Other, Shortcut[base.IconsConflict,"fapp042"], OpenWith[IconsFoo]{s-
   "dataEdit": []
 }
 """, manifests(root));
+  }
+  @Test void theTypesOfAnInfoFileAreSorted(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_col/_rank_app.fear
+iii
+Dog:{} Ant:{} Fox:{} Cat:{} Elk:{} Bee:{}
+""");
+    compile(coordinator(root), root);
+    var types= Pattern.compile("\\[\"col\\.(\\w+)\",\"mut\"").matcher(Fs.readUtf8(root.resolve(".fearless_out", "_col.info"))).results().map(r -> r.group(1)).toList();
+    assertEquals(List.of("Ant", "Bee", "Cat", "Dog", "Elk", "Fox"), types);
   }
   @Test void literalTypesInSignaturesCompileRunAndAreReadBackFromTheApiJson(@TempDir Path tmp) throws Exception{
     var root= tmp.resolve("root");
