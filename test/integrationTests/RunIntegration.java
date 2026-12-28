@@ -1447,6 +1447,50 @@ Parent: Main{ sys -> Block#
     utils.Err.strCmp("[###] parent before\n[###] child\n[###] parent after\n", parent);
     assertEquals(List.of(), logs.stream().flatMap(String::lines).filter(l -> l.endsWith(" interrupted here")).toList());
   }
+  @Test void aMainThatLogsAfterAProcessItStartedWritesIntoTheSameLog(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
+use base.Block as Block;
+use base.Log as Log;
+use base.Void as Void;
+Child: InfoMain{ sys, arg -> Block#(Log.log "child", arg) }
+Parent: Main{ sys -> Block#
+  .do{ sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
+  .return{ Log.log "parent after" }
+  }
+""");
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    var logs= Fs.walk(root.resolve(".out").resolve("logs"), s -> s.filter(Fs::isRegularFile).map(Fs::readUtf8).toList());
+    utils.Err.strCmp("[###] child\n[###] parent after\n", OneOr.of("one log holding the line of Child", logs.stream().filter(l -> l.contains("child"))));
+    assertEquals(List.of(), logs.stream().flatMap(String::lines).filter(l -> l.endsWith(" interrupted here")).toList());
+  }
+  @Test void theLogThatOnlyAStartedProcessWritesIsClosedWhenTheProgramEnds(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
+use base.Block as Block;
+use base.Log as Log;
+use base.Void as Void;
+Child: InfoMain{ sys, arg -> Block#(Log.log "child", arg) }
+Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
+""");
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    var logs= Fs.walk(root.resolve(".out").resolve("logs"), s -> s.filter(Fs::isRegularFile).toList());
+    assertEquals(List.of(1L, 1L), logs.stream().map(l -> Fs.readUtf8(l).lines().filter(t -> t.endsWith(" child")).count()).toList());
+    assertEquals(List.of(), logs.stream().map(l -> l.getFileName().toString()).filter("log.log"::equals).toList());
+  }
   @Test void anUncaughtErrorShowsAnInfoThatIsNotAMsg(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
