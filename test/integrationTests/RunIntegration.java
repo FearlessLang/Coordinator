@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -33,7 +32,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermission;
-import java.time.Duration;
 import java.time.Instant;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -2753,8 +2751,8 @@ Shown: Main{sys -> Block#
   }
 """.formatted(tmp.resolve("manager_gui"))));
   }
-  @Test void theWindowOfTheManagerIsQuickWhenALongTextFollowsManyShortOnes(@TempDir Path tmp){
-    utils.Err.strCmp("98304\n", assertTimeoutPreemptively(Duration.ofSeconds(30), () -> managerGuiWith(tmp, "Shown", List.of(), """
+  @Test void theWindowOfTheManagerIsQuickWhenALongTextFollowsManyShortOnes(@TempDir Path tmp) throws InterruptedException{
+    utils.Err.strCmp("98304\n", managerGuiWith(tmp, "Shown", List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError"), """
 Arrives: { #(out: Out, text: UStr, times: Nat): Out -> times == 0 ? {
   .then -> out;
   .else -> this#(Outs.last(Outs#(out.path, out.parts ++ (Lists#text), out.dropped)), text, times - 1);
@@ -2764,7 +2762,7 @@ Shown: Main{sys -> Block#
   .let out= {Arrives#(Outs#("hello", short, 0), ("x".repeat 8192).u, 13)}
   .return{sys.out.println(Outs.text(out.parts).size)}
   }
-""")));
+"""));
   }
   static String infoMsg(String text){ return "\""+text.replace("\\", "\\\\").replace("\"", "\\\"")+"\""; }
   @Test void theWindowOfTheManagerSelectsTheProjectClickedWhileTheAnswerOfTheClickBeforeIsOnItsWay(@TempDir Path tmp) throws Exception{
