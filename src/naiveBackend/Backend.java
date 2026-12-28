@@ -73,7 +73,7 @@ public final class Backend{
     }
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+cacheField(l)+logField(l)+"}\n"); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
-    if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
+    if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.defaultIcon(l))); }
     if (hasInstance && Stream.of(LiteralDeclarations.infoMain, LiteralDeclarations.attenuator).anyMatch(n -> LiteralDeclarations.has(l.cs(), n))){ reachedByName.put(l.name().s(), iface); }
     fixers.put(iface, sb);
   }
