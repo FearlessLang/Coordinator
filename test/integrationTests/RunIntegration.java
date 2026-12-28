@@ -32,6 +32,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.security.SecureRandom;
@@ -1158,6 +1159,14 @@ zeroMemo
   }
   @Test void theStillCornerOfAnUndecoratedWindowAllocatesNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStillUndecorated", "io.github.humbleui.skija.Matrix33 1\n");
+  }
+  @Test void theFilesOfAWindowInTheSharedTemporaryFolderAreReadableByTheOtherUsersOfTheMachine(@TempDir Path tmp) throws IOException{
+    if (Fs.isWindows()){ return; }
+    var shared= tmp.resolve("shared");
+    Fs.ensureDir(shared);
+    main(freshIntegrationRoot("testGuiStill"), List.of("-Djava.io.tmpdir="+shared, "-javaagent:"+probeJar(tmp)+"=below"));
+    var refused= Fs.walk(shared, s -> s.filter(p -> !Fs.of(() -> Files.getPosixFilePermissions(p)).contains(PosixFilePermission.OTHERS_READ)).map(p -> shared.relativize(p).toString()).sorted().toList());
+    assertEquals(List.of(), refused);
   }
   @Test void typingInALongLineTakesTimeProportionalToTheLineAndRenderingItDoesNot(@TempDir Path tmp) throws IOException{
     var nanos= probe(tmp, "testGuiLongLine", "type").stream().collect(Collectors.toMap(l -> l.substring(0, l.lastIndexOf(' ')), l -> Long.parseLong(l.substring(l.lastIndexOf(' ') + 1))));
