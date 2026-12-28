@@ -2128,6 +2128,47 @@ milk
       "fear:/raw.bin", "fear:/readme.txt", "fear:/todo/item.txt", "fear:/u16.txt", "fear:/u32.txt", "fear:/w1/b.txt",
       "fear:/wf/new/five.txt", "fear:/wf/one.txt", "fear:/wn/inner/three.txt", "fear:/wz/deep/four.txt", "fear:/wz/deep/two.txt", "fear:/zf/keep.txt", "fear:/zn/keep.txt"), fearPaths(notes));
   }
+  @Test void theListingOfAFolderOfADataProjectLeavesOutTheFearlessFiles(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as Lists;
+Diary: base.DataEdit{}
+Show: Main{ sys -> Block#
+  .do{ sys.out.println(sys.sync.edit(Diary).paths({}).str{::}) }
+  .do{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("sub")).str{::}) }
+  .return{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("old", "in")).str{::}) }
+  }
+""");
+    var diary= tmp.resolve("diary");
+    FsDsl.materialize(diary, """
+diary.fearless
+iii
+
+jjj
+sub/notes.fearless
+iii
+
+jjj
+sub/notes2.txt
+iii
+two
+jjj
+old.zip/in/notes.fearless
+iii
+
+jjj
+old.zip/in/notes3.txt
+iii
+three
+""");
+    assertEquals(List.of("fear:/diary.fearless", "fear:/old/in/notes.fearless", "fear:/old/in/notes3.txt", "fear:/sub/notes.fearless", "fear:/sub/notes2.txt"), fearPaths(diary));
+    utils.Err.strCmp("""
+[old, sub]
+[notes2.txt]
+[notes3.txt]
+""", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+  }
   static String row(BufferedImage png, int y){ return Join.of(IntStream.range(0, png.getWidth()).mapToObj(x -> "%08x".formatted(png.getRGB(x, y))).toList(), "", " ", ""); }
   static List<Integer> reds(BufferedImage png, int y){ return IntStream.range(0, png.getWidth()).mapToObj(x -> png.getRGB(x, y)>>16 & 255).toList(); }
   static byte[] jpegWith(int w, int h, IntBinaryOperator rgb, int marker, byte[] segment) throws IOException{
