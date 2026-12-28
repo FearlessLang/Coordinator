@@ -2,6 +2,7 @@ package integrationTests;
 
 import java.awt.EventQueue;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
@@ -45,6 +46,9 @@ public final class GuiProbe{
       else if (mode.equals("tabs")){ tabs(frame); }
       else if (mode.equals("ends")){ ends(); }
       else if (mode.equals("pointer")){ pointer(frame); }
+      else if (mode.equals("hold")){ dragLeft(frame, 40); }
+      else if (mode.equals("flick")){ dragLeft(frame, 0); }
+      else if (mode.equals("clipped")){ clipped(frame); }
       else{
         Thread.sleep(1000);
         EventQueue.invokeAndWait(() -> measure(mode, frame));
@@ -73,6 +77,7 @@ public final class GuiProbe{
       if (mode.equals("alloc")){ alloc(render, frame); return; }
       if (mode.equals("icon")){ icon(); return; }
       if (mode.equals("below")){ below(frame); return; }
+      if (mode.equals("caret")){ caret(frame); return; }
       type(render, frame);
     }
     catch (Throwable t){ throw new Error(t); }
@@ -106,6 +111,42 @@ public final class GuiProbe{
       catch (ReflectiveOperationException e){ throw new Error(e); }
     });
     drained(frame);
+  }
+  static void sendOnEdt(Object frame, String method, int id, int modifiers, int x, int y) throws Exception{
+    EventQueue.invokeAndWait(() -> {
+      try{ send(frame, method, id, modifiers, x, y); }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
+    drained(frame);
+  }
+  static void dragLeft(Object frame, int held) throws Exception{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    var a= areas.getFirst();
+    var c= (JComponent) get(a, "component");
+    var line= (Rectangle) method(a, "caretRect").invoke(a);
+    var at= SwingUtilities.convertPoint(c, line.x, line.y + line.height/2, (JComponent) get(get(frame, "top"), "component"));
+    sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y);
+    sendOnEdt(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, 2, at.y);
+    for (int i= 0; i < held; i += 1){ Thread.sleep(50); drained(frame); }
+    sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, 2, at.y);
+    System.out.println("GuiProbe "+((StringBuilder) get(a, "buf")).substring((int) method(a, "selA").invoke(a), (int) method(a, "selB").invoke(a)).replace("\n", "/"));
+  }
+  static void clipped(Object frame) throws Exception{
+    for (int end : List.of(40, 90)){
+      sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, 30, 40);
+      sendOnEdt(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, 30, end);
+      sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, 30, end);
+      System.out.println("released at "+end);
+    }
+  }
+  static void caret(Object frame) throws ReflectiveOperationException{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    for (var a : areas){
+      var c= (Rectangle) method(a, "caretRect").invoke(a);
+      System.out.println("GuiProbe "+Math.max(0, c.x + c.width - (int) get(a, "left") - (int) method(a, "viewW").invoke(a)));
+    }
   }
   static void send(Object frame, String method, int id, int modifiers, int x, int y) throws ReflectiveOperationException{
     var stage= get(frame, "stage");
