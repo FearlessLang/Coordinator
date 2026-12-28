@@ -18,7 +18,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.LongStream;
 
@@ -35,6 +37,7 @@ public final class GuiProbe{
     t.start();
   }
   static void run(String mode){
+    CompletableFuture.delayedExecutor(5, TimeUnit.MINUTES).execute(() -> Runtime.getRuntime().halt(3));
     try{
       var frame= frame();
       if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
