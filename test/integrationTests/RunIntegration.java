@@ -432,7 +432,7 @@ child: download ok
 child: manager revoked
 child ends
 the failing main throws
-imm Failing.main(_) error line: 40 in file _proc/_rank_app.fear
+imm Failing.main(_) error line: 48 in file _proc/_rank_app.fear
 parent starts
 parent: manager revoked
 child starts
@@ -453,17 +453,16 @@ child starts
 child: download ok
 child: manager revoked
 child ends
-child awaited: True
-child again: ok
-twice: [{"line":"a \\"quoted\\" word"},{"line":"a \\"quoted\\" word"}]
-twice awaited: Opt[["ab","ab"]]
-failing info failed: the failing info main throws
-spin info terminated
-spin awaited: False
-spin terminated
-spin again: ok
-spin ends
-failing terminated: ok
+child: null
+child again: null
+three: [["ab","ab"], [{"line":"a \\"quoted\\" word"},{"line":"a \\"quoted\\" word"}], null]
+failing info: the failing info main throws
+first of two: the failing main throws
+spin now: False
+spin and failing: False
+spin terminated: "stopped"
+spin again: Opt["stopped"]
+failing: the failing main throws
 starter ends
 """, main(freshIntegrationRoot("testProcessAttenuation"), List.of("-DfearlessAttenuators=base.NoManager")));
   }
@@ -483,52 +482,37 @@ Writer: InfoMain{sys, arg -> Block#
   }
 Stopper: Main{sys -> Block#
   .var[Nat] i = {0}
-  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(sys.process.start(Writer, Infos.msg "a", {}).terminate, (c.get) >= 20 ? {.then -> Break#; .else -> Continue#}))})
+  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(sys.process.terminate(sys.process.start(Writer, Infos.msg "a", {}), Infos.msg ""), (c.get) >= 20 ? {.then -> Break#; .else -> Continue#}))})
   .return{ sys.out.println "terminated" }
   }
 """);
     utils.Err.strCmp("terminated\n", main(root, List.of()).replace("x", ""));
   }
-  @Test void aProcessWhoseCapRunningMainIsDroppedEnds(@TempDir Path tmp) throws InterruptedException{
-    var root= tmp.resolve("root");
-    UserError.root = root;
-    FsDsl.materialize(root, """
-_drop/_rank_app.fear
-iii
+  @Test void aProcessEndsWithTheProcessThatStartedIt(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
 use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
 use base.Block as Block;
-use base.Void as Void;
 use base.Nat as Nat;
 use base.Lists as Lists;
+use base.Void as Void;
 use base.Continue as Continue;
-Forever: Main{sys -> Block#
+Forever: InfoMain{sys, arg -> Block#
   .var[Nat] i = {0}
-  .loop(i, {c -> Block#(c.set((c.get) + 1), Continue#)})
-  .return{ Void }
+  .loop(i, {c -> Block#(sys.out.print "x", Continue#)})
+  .return{ arg }
   }
-Dropper: Main{sys -> Block#
-  .do{ Block#(sys.process.start(Forever, {}), Void) }
-  .do{ sys.out.println "dropped" }
-  .var[Nat] i = {0}
-  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(Lists#(c.get, c.get), Continue#))})
-  .return{ Void }
+Leaver: InfoMain{sys, arg -> Block#
+  .let v= {sys.process.start(Forever, arg, {})}
+  .return{ arg }
+  }
+Waiter: Main{sys -> Block#
+  .let w= {sys.process.start(Leaver, Infos.msg "a", {})}
+  .return{ sys.locked(Lists#(w), {}, {}, {_ -> sys.out.println "all ended"}) }
   }
 """);
-    var c= coordinator(root);
-    compile(c, root);
-    var out= new StringBuffer();
-    var dropper= Coordinator.startMain(root, ResolveResource.stLibPath, "drop.Dropper", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append);
-    try{
-      var end= System.currentTimeMillis()+60_000;
-      while (!out.toString().contains("dropped") && System.currentTimeMillis() < end){ Thread.sleep(100); }
-      while (jvmsBelow(dropper.p()) && System.currentTimeMillis() < end){ Thread.sleep(100); }
-      utils.Err.strCmp("dropped\n", out.toString());
-      assertFalse(jvmsBelow(dropper.p()), "the process of Forever still runs 60 seconds after its CapRunningMain was dropped");
-    }
-    finally{ dropper.kill(); }
-  }
-  static boolean jvmsBelow(Process p){
-    return p.descendants().filter(ProcessHandle::isAlive).anyMatch(h -> h.info().command().map(c -> Path.of(c).getFileName().toString().startsWith("java")).orElse(false));
+    utils.Err.strCmp("all ended\n", main(root, List.of()).replace("x", ""));
   }
   @Test void baseGeneratedExamples(@TempDir Path tmp) throws InterruptedException{
     var out= Coordinator.runMains(Coordinator.runData(tmp, ResolveResource.stLibPath), List.of(ResolveResource.coordinatorJars, baseCache), "_base.Main", _ -> {});
@@ -1432,7 +1416,7 @@ use base.Void as Void;
 Child: InfoMain{ sys, arg -> Block#(Log.log "child", arg) }
 Parent: Main{ sys -> Block#
   .do{ Log.log "parent before" }
-  .do{ Block#(sys.process.run(Child, Infos.msg "", {}), Void) }
+  .do{ sys.locked(base.Lists#(sys.process.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
   .return{ Log.log "parent after" }
   }
 """);
@@ -2189,6 +2173,8 @@ Changes
 Follow Name(ended)
 Forget Name(nope)
 Forget Name(silent)
+Follow Name(ended)
+Run Name(hello) hello.A NoFile
 Terminate Name(hello)
 """.formatted(base16), Fs.readUtf8(tmp.resolve("log.txt")).replace("\r\n", "\n"));
   }
