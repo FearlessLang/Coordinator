@@ -2269,6 +2269,7 @@ Terminate Name(hello)
       Fs.of(() -> Files.createSymbolicLink(tmp.resolve("deep").resolve("real").resolve("to_in"), Path.of("..", "in")));
       Fs.of(() -> Files.createSymbolicLink(tmp.resolve("to_root"), Path.of(File.separator+"none")));
       folderLink(tmp.resolve("to_real"), tmp.resolve("deep").resolve("real"));
+      if (!Fs.isWindows()){ assertEquals(0, Fs.of(() -> new ProcessBuilder("mkfifo", tmp.resolve("pipe").toString()).start()).onExit().join().exitValue()); }
       unitTestsOk("testNoManager", freshIntegrationRoot("testNoManager"), List.of("-DfearlessInput.file="+PathClassLoader.argOf(tmp.resolve("in.")), "-DfearlessData.nomgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("nomgr.Pub", managerData(tmp))));
     }
     finally{
