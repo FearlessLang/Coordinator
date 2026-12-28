@@ -16,6 +16,7 @@ import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigInteger;
@@ -27,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -2198,11 +2200,21 @@ Terminate Name(hello)
       named(tmp, "in.", "", 2);
       named(tmp, "sub.", "a", 3);
       Fs.of(() -> Fs.write(tmp.resolve("in"), new byte[]{1}));
+      Fs.of(() -> Fs.setLastModifiedTime(tmp.resolve("in"), FileTime.from(Instant.parse("2001-02-03T04:05:06.7Z"))));
+      Fs.of(() -> Files.createLink(tmp.resolve("in_again"), tmp.resolve("in")));
+      Fs.ensureDir(tmp.resolve("deep").resolve("real"));
+      Fs.of(() -> Files.createSymbolicLink(tmp.resolve("deep").resolve("real").resolve("to_in"), Path.of("..", "in")));
+      Fs.of(() -> Files.createSymbolicLink(tmp.resolve("to_root"), Path.of(File.separator+"none")));
+      folderLink(tmp.resolve("to_real"), tmp.resolve("deep").resolve("real"));
       unitTestsOk("testNoManager", freshIntegrationRoot("testNoManager"), List.of("-DfearlessInput.file="+PathClassLoader.argOf(tmp.resolve("in.")), "-DfearlessData.nomgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("nomgr.Pub", managerData(tmp))));
     }
     finally{
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
+  }
+  static void folderLink(Path link, Path target){
+    if (!Fs.isWindows()){ Fs.of(() -> Files.createSymbolicLink(link, target)); return; }
+    assertEquals(0, Fs.of(() -> new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join().exitValue());
   }
   static void named(Path folder, String name, String inside, int content){
     var made= folder.resolve(Fs.isWindows() ? "made" : name);
