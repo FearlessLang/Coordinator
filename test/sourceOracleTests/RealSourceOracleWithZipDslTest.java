@@ -980,12 +980,13 @@ How to fix
 
 We check this so that you[###]
 """);}
-  private static void errHiddenName(Path tmp, String name, String expected){
+  private static void errHiddenName(Path tmp, String name, String expected){ errName(tmp, "_pkg/.d", name, "", expected); }
+  private static void errName(Path tmp, String folder, String name, String inside, String expected){
     var root= tmp.resolve("root").toAbsolutePath().normalize();
     UserError.root = root;
     Fs.writeUtf8(root.resolve("_pkg/a.fear"), "A");
-    var made= root.resolve("_pkg/.d").resolve(Fs.isWindows() ? "made" : name);
-    Fs.writeUtf8(made, "X");
+    var made= root.resolve(folder).resolve(Fs.isWindows() ? "made" : name);
+    Fs.writeUtf8(made.resolve(inside), "X");
     try{
       if (Fs.isWindows()){ Fs.ofV(() -> LongPath.move(LongPath.of(made), LongPath.of(made.getParent(), name))); }
       utils.Err.strCmp(expected, FsDsl.dumpErr(root, assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root))));
@@ -994,6 +995,26 @@ We check this so that you[###]
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
   }
+  @Test void errVisibleFolderTrailingDot(@TempDir Path tmp){ errName(tmp, "_pkg", "sub.", "b.txt", """
+Invalid path in this project folder.
+
+Root: [###]
+Path: "_pkg/sub."
+
+What went wrong
+- A visible folder/file name contains an unsupported character: "."[###]
+"""); }
+  @Test void errInvisibleFolderTrailingDot(@TempDir Path tmp){ errName(tmp, "_pkg/.d", "sub.", "b.txt", """
+Invalid path in this project folder.
+
+Root: [###]
+Path: "_pkg/.d/sub."
+
+What went wrong
+- A protected name segment ends with a dot or a space.
+  Some systems/tools trim these, which causes collisions.
+  Bad segment: "sub."[###]
+"""); }
   @Test void errInvisibleTrailingDot(@TempDir Path tmp){ errHiddenName(tmp, "a.", """
 Invalid path in this project folder.
 
