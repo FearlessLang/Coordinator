@@ -45,11 +45,24 @@ public final class BuildWithZip{
       if (e.getCause() instanceof FileSystemException f && f.getFile().endsWith(".")){ checkFolderName(Path.of(f.getFile())); }
       throw e;
     }
+    var zip= ZipLocator.zippedProject(root);
     Fs.walkV(root, s -> s
-      .filter(p -> !p.equals(root))
+      .filter(p -> !p.equals(root) && !zip.equals(Optional.of(p)))
       .filter(p -> !Fs.isDirectory(p))
       .forEach(this::collectFile)
     );
+    checkKids();
+    zip.ifPresent(this::collectZippedProject);
+    return visibleFiles.stream().sorted(Comparator.comparing(Ref::fearPath)).toList();
+  }
+  private void collectZippedProject(Path zip){
+    visKidsByDir.clear();
+    dotKidsByDir.clear();
+    reqTime(zip, root.relativize(zip));
+    collectBodyDiskZip(root.relativize(zip));
+    checkKids();
+  }
+  private void checkKids(){
     visKidsByDir.forEach((_,kids) -> {
       kids.forEach(BuildWithZip::checkIndividualVisibleSegment);
       checkCollectiveVisible(kids);
@@ -58,7 +71,6 @@ public final class BuildWithZip{
       kids.forEach(BuildWithZip::checkIndividualInvisibleSegment);
       checkCollectiveInvisible(kids);
     });
-    return visibleFiles.stream().sorted(Comparator.comparing(Ref::fearPath)).toList();
   }
   private void collectFile(Path abs){
     var rel= root.relativize(abs);

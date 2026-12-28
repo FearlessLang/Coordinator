@@ -28,6 +28,7 @@ import coordinator.Coordinator.ProjectState;
 import core.E.Literal;
 import core.OtherPackages;
 import core.TName;
+import realSourceOracle.BuildWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
 import realSourceOracle.ZipEntry;
@@ -135,7 +136,7 @@ final class Project{
   private static Stream<String> fearPaths(Path folder, Seen s){
     if (Fs.isDirectory(s.path())){ return Stream.of(); }
     if (!s.container()){ return Stream.of(Join.of(s.segments(), "", "/", "")); }
-    try{ return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().map(ZipEntry::fearPath); }
+    try{ return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().filter(e -> !BuildWithZip.isInvisible(e)).map(ZipEntry::fearPath); }
     catch (UserError _){ return Stream.of(); }
   }
   static Packages packages(Path folder, String kind){
@@ -220,7 +221,7 @@ final class Project{
   }
   static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon, Since since){
     var inProject= !icon.icon().startsWith(base+".");
-    var file= (inProject ? folder : stdLibBase).resolve(icon.diskPath());
+    var file= icon.diskPath().isEmpty() ? ZipLocator.zippedProject(folder).orElseThrow() : (inProject ? folder : stdLibBase).resolve(icon.diskPath());
     var steps= icon.zipSteps().isEmpty() ? List.<String>of() : List.of(icon.zipSteps().split(";"));
     return (inProject ? since : Since.anyTime).read(file, () -> icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry()));
   }

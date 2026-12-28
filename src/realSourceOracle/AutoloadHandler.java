@@ -31,7 +31,7 @@ public record AutoloadHandler(Predicate<String> matches, TName baseType){
   }
   static SourceOracleWithAutoload.Triple triple(SourceOracle.Ref ref){ return switch (ref){
     case PathEntry p -> new SourceOracleWithAutoload.Triple(localPath(p.local()), "", "");
-    case ZipEntry z -> new SourceOracleWithAutoload.Triple(localPath(z.local()),
+    case ZipEntry z -> new SourceOracleWithAutoload.Triple(z.prefix().isEmpty() ? "" : localPath(z.local()),
       Join.of(z.zips().stream().map(AutoloadHandler::portableZipPath), "", ";", "", ""),
       portableZipPath(z.lastZips()));
     default -> throw Bug.unreachable();

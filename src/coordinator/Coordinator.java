@@ -85,7 +85,7 @@ public interface Coordinator{
     try{ StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)); return true; }
     catch (CharacterCodingException _){ return false; }
   }
-  static boolean zipped(List<Ref> files){ return OneOr.of("One rank file per package", files.stream().filter(Helper::hasReservedRankPrefix)) instanceof ZipEntry; }
+  static boolean zipped(List<Ref> files){ return OneOr.of("One rank file per package", files.stream().filter(Helper::hasReservedRankPrefix)) instanceof ZipEntry z && z.inLibrary(); }
   default SourceOracle sourceOracle(Path path, Since since){ return new RealSourceOracleWithZip(path, since); }
   /// The states of the design FearlessProject.
   enum ProjectState{ upToDate, notCompiled, changed, compileNotEnded, notAccepted, kindChanged }

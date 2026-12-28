@@ -164,13 +164,6 @@ A zip entry dated more than one day in the future usually comes from a computer
 whose clock was wrong when the zip was made.
 Make the zip again from files with the correct dates, or correct the clock of this computer.
 """);}
-  public static UserError zipProtectedEntryName(Path diskZip, List<String> steps, String entryName){
-    return directFail(showZipRel(diskZip, steps, entryName), """
-A segment of the name of this zip entry starts with a dot.
-In a folder, Fearless ignores the names starting with a dot.
-In a zip file, every entry is part of the project, so no name starts with a dot.
-Remove this entry from the zip, or rename it.
-""");}
   public static UserError zipCanNotBeRead(Path diskZip, List<String> steps, String reason){
     return directFail(showZip(diskZip, steps), "This zip file can not be read: "+reason+"\n"+"""
 Fearless reads a zip file whose entries are stored or deflated, are not encrypted,
