@@ -135,8 +135,7 @@ public final class Backend{
     var o= dec(m.sig().origin());
     return l.cs().stream().map(c -> dec(c.name()))
       .filter(d -> !d.name().equals(o.name()) && !LiteralDeclarations.has(o.cs(), d.name()))
-      .anyMatch(d -> d.ms().stream().anyMatch(mi -> mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())
-        && (mi.sig().origin().equals(d.name()) || !mi.sig().origin().equals(o.name()) && clashes(d, mi))));
+      .anyMatch(d -> d.ms().stream().anyMatch(mi -> !mi.sig().origin().equals(o.name()) && mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())));
   }
   private TName heir(Literal l, M m){
     var o= m.sig().origin();
