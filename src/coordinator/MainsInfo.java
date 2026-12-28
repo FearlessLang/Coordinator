@@ -21,7 +21,6 @@ import tools.Fs;
 import tools.SourceOracle;
 import userMessages.Report;
 import userMessages.UserError;
-import utils.Bug;
 import utils.DistinctBy;
 import utils.Pos;
 
@@ -62,10 +61,7 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   private static Info.Obj.Field names(String key, List<String> names){ return new Info.Obj.Field(key, Info.noSpan, lst(names.stream().map(MainsInfo::str).toList())); }
   private static Info str(String s){ return new Info.Str(s, Info.noSpan); }
   private static Info lst(List<Info> items){ return new Info.Lst(items, Info.noSpan); }
-  static MainsInfo parse(String text, Path file){
-    try{ return new Shape(text).all(Info.parse(text, file.toUri())); }
-    catch (UserError e){ throw Bug.of(e); }
-  }
+  static MainsInfo parse(String text, Path file){ return new Shape(text).all(Info.parse(text, file.toUri())); }
   private record Shape(String text){
     MainsInfo all(Info i){
       var shape= i instanceof Info.Obj o && o.fields().stream().map(Info.Obj.Field::key).toList().equals(List.of("mains", "attenuators", "dataRead", "dataEdit"));

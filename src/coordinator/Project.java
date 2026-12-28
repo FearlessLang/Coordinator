@@ -86,7 +86,7 @@ final class Project{
     var directives= rankMap.getOrDefault(p.name(), Map.of()).entrySet().stream().map(e -> e.getKey()+" "+e.getValue().split(" ")[0]).sorted();
     return Join.of(lower, "", "\n", "")+"\n---\n"+Join.of(directives, "", "\n", "", "");
   }
-  private static Optional<Api> api(Path info){ return OutputHelper.read(info).map(s -> new LimitedJsonParser(s, info).api()); }
+  private static Optional<Api> api(Path info){ return OutputHelper.read(info).map(s -> new LimitedJsonParser(info).api(s)); }
   private static List<Path> infoFiles(Path out){
     if (!Fs.exists(out)){ return List.of(); }
     try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> f.getFileName().toString().matches("_[a-z][a-z0-9_]*\\.info")).sorted().toList(); }
