@@ -5733,6 +5733,20 @@ C:{ mut .m: Str; .n: Str; }
     }});
     assertEquals(List.of("_p/A$3$0$_Instance.class", "_p/B$3$0$$$imm$c$0$$$_CB$7$0$_Instance.class", "_p/B$3$0$$$imm$same$0$$$_AB$7$0$_Instance.class", "_p/B$3$0$_Instance.class"), singletons);
   }
+  @Test void aMethodWith200NestedLetsCompiles(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app999.fear
+iii
+use base.Main as Main;
+use base.Nat as Nat;
+A:Main{s->base.Block#
+LETS  .do{base.Debug#(x0 + x199)}
+  .done}
+""".replace("LETS", IntStream.range(0, 200).mapToObj(i -> "  .let[Nat] x"+i+" = {"+i+"}\n").collect(Collectors.joining())));
+    utils.Err.strCmp("199\n", main(root, List.of()));
+  }
   Coordinator.ProjectState state(Path root){ return coordinator(root).state(root, "code"); }
   static void touch(Path file){ Fs.writeUtf8(file, Fs.readUtf8(file), Fs.lastModified(file.getParent().getParent().resolve(Coordinator.outDir).resolve("compile_start.txt"))); }
   @Test void aCompileLeavesNoUnfinishedFileAndItsPackagesAreUpToDate(@TempDir Path tmp){
@@ -5893,6 +5907,21 @@ Z:Main{s->base.Debug#(`z`)}
     assertEquals(Coordinator.ProjectState.changed, state(root));
     compile(coordinator(root), root);
     assertTrue(compiled(root));
+  }
+  @Test void aCompileWhoseJavacFailsCompilesAgain(@TempDir Path tmp){
+    var root= helloProject(tmp);
+    var c= coordinator(root);
+    var noBaseJar= new Coordinator(){
+      @Override public Optional<Path> baseCachePath(){ return c.baseCachePath(); }
+      @Override public List<Path> sharedClasspath(){ return List.of(); }
+      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
+        return c.backendTools(pkgName, oracle, other, core, capabilities);
+      }
+    };
+    utils.Err.strCmp("Tool error: javac[###]", assertThrows(IllegalArgumentException.class, () -> compile(noBaseJar, root)).getMessage());
+    assertTrue(Fs.exists(out(root, "_p.jar")));
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.compileNotEnded, List.of(), List.of("p")), c.packages(root, "code"));
+    utils.Err.strCmp("hi\n", main(root, List.of()));
   }
   @Test void aProjectThatIsNotWellShapedIsRefusedWithItsProblem(@TempDir Path tmp){
     var root= helloProject(tmp);
