@@ -2789,10 +2789,12 @@ Shown: Main{sys -> Block#
   }
   @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
     var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
+    var longName= "a".repeat(175);
+    var other= infoMsg("Str:\""+tmp.resolve(longName)+"\"");
     var mains= IntStream.rangeClosed(1, 25).mapToObj(i -> "\"weather.Exercise"+i+"\":null").collect(Collectors.joining(","));
     Map.of(
-      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+weather+"}]",
-      "names", "{\"available\":{\"weather\":"+weather+"},\"busy\":null}",
+      "metadata", "["+Stream.of(weather, other).map(p -> "{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "names", "{\"available\":{\""+longName+"\":"+other+",\"weather\":"+weather+"},\"busy\":null}",
       "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":{"+mains+"},\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
