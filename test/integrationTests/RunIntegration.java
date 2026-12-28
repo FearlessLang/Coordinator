@@ -1164,6 +1164,10 @@ zeroMemo
     double rendering= nanos.get("render 81920") / (double) nanos.get("render 10240");
     assertTrue(rendering < 2, () -> "Rendering a frame of testGuiLongLine takes "+rendering+" times as long when its text areas hold a line of 81920 characters as when they hold a line of 10240 characters.\nA text area draws only the glyphs it shows: about as long; the test fails at 2 times.");
   }
+  @Test void aTextAreaWithATextAndThenAnAppendShowsItsLastLine(@TempDir Path tmp) throws IOException{
+    var title= "The virtual pixels of the text of the text area of testGuiAppend that are below its view:\n";
+    utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiAppend", "below")));
+  }
   void compileOk(String name){ var project= freshIntegrationRoot(name); compile(coordinator(project), project); }
   @Test void theInteractiveProjectsStillCompile(){
     for (var name : List.of("testGui1", "testGui2", "testGuiImg", "testGuiLive", "testGuiInput", "testGuiText", "testGuiTiles", "testGuiTextLines", "testGuiBusyPaste", "testGuiTabOrder", "testGuiStillFullScreen", "testGuiTranslucent", "testBasketball", "testTicTacToe")){ compileOk(name); }

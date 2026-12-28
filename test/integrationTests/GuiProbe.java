@@ -53,6 +53,7 @@ public final class GuiProbe{
       var render= MethodHandles.lookup().unreflect(method(frame, "render")).asType(MethodType.methodType(void.class, Object.class));
       if (mode.equals("alloc")){ alloc(render, frame); return; }
       if (mode.equals("icon")){ icon(); return; }
+      if (mode.equals("below")){ below(frame); return; }
       type(render, frame);
     }
     catch (Throwable t){ throw new Error(t); }
@@ -81,6 +82,11 @@ public final class GuiProbe{
         System.out.println("GuiProbe "+image.getWidth()+"x"+image.getHeight()+" "+Integer.toHexString(image.getRGB(image.getWidth()/2, 2))+" "+Integer.toHexString(image.getRGB(image.getWidth()/2, image.getHeight()-3)));
       }
     }
+  }
+  static void below(Object frame) throws ReflectiveOperationException{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    for (var a : areas){ System.out.println("GuiProbe "+((int) method(a, "maxScrollY").invoke(a) - (int) get(a, "scrollY"))); }
   }
   static long collections(){ return ManagementFactory.getGarbageCollectorMXBeans().stream().mapToLong(g -> g.getCollectionCount()).sum(); }
   static String histogram() throws Exception{
