@@ -639,6 +639,10 @@ In file: fear:/_p/_rank_app.fear
     var root= tmp.resolve("root");
     UserError.root = root;
     FsDsl.materialize(root, """
+p.fearless
+iii
+
+jjj
 _p.zip/_rank_app.fear
 iii
 use base.Main as Main;
@@ -1853,6 +1857,58 @@ REAL ASSET CONTENT
     Fs.copyTree(freshIntegrationRoot("testAssets"), root);
     unitTestsOk("testAssetsNotUtf8", root, List.of());
   }
+  static Path zipped(Path folder, Path to, String name) throws IOException{
+    Fs.ensureDir(to);
+    try (var out= new java.util.zip.ZipOutputStream(Files.newOutputStream(to.resolve(name)))){
+      for (var f : Fs.walk(folder, s -> s.filter(Fs::isRegularFile).sorted().toList())){
+        out.putNextEntry(new java.util.zip.ZipEntry(folder.relativize(f).toString().replace('\\', '/')));
+        out.write(Fs.readAllBytes(f));
+        out.closeEntry();
+      }
+    }
+    return to;
+  }
+  @Test void aZippedProjectGetsTheGeneratedTestsOfThatProject(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+hello.zip/hello.fearless
+iii
+
+jjj
+hello.zip/_p/_rank_app.fear
+iii
+use base.Nat as Nat;
+Calc:{
+  //> .check{Calc.inc(1) .assertEq 5}
+  .inc(n: Nat): Nat -> n + 1;
+  }
+""");
+    utils.Err.strCmp("Test failure _Calc_Examples at line: 3 in file: _p/_rank_app.fear\n[###]", main(root, List.of()));
+  }
+  @Test void aZippedProjectPassesItsTests(@TempDir Path tmp) throws IOException{
+    var name= Fs.isWindows() ? "My App (1);caf\u00e9.zip" : "My \"App\" (1);\\caf\u00e9.zip";
+    unitTestsOk("testAssetsZipped", zipped(freshIntegrationRoot("testAssets"), tmp.resolve("zipped"), name), List.of());
+  }
+  @Test void aZippedProjectCompilesAsTheSameProjectInAFolder(@TempDir Path tmp) throws Exception{
+    var folder= claimsProject(tmp, """
+Foo:Main, Shortcut[IconsFoo]{s->base.Debug#(`foo`)}
+jjj
+.old/_gone/_rank_app.fear
+iii
+Gone:{}
+""");
+    var root= zipped(folder, tmp.resolve("zipped"), "My App (1).zip");
+    Fs.writeUtf8(root.resolve(".out").resolve("logs").resolve("_base").resolve("log.log"), "");
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("col")), coordinator(root).packages(root, "code"));
+    compile(coordinator(folder), folder);
+    compile(coordinator(root), root);
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.upToDate, List.of("col"), List.of()), coordinator(root).packages(root, "code"));
+    assertEquals(manifests(folder).replace("\"_col/icons/foo.png\", \"\", \"\"", "\"\", \"\", \"_col/icons/foo.png\""), manifests(root));
+    var claim= mains(coordinator(root), root).mains().get("col.Foo").shortcuts().getFirst();
+    assertArrayEquals(Fs.readAllBytes(folder.resolve("_col").resolve("icons").resolve("foo.png")), Coordinator.iconBytes(root, stLib, claim));
+    utils.Err.strCmp("foo\n", coordinator(root).main(root, stLib));
+  }
   @Test void testGuiNoScreen(){ unitTestsOk("testGuiNoScreen", freshIntegrationRoot("testGuiNoScreen"), List.of("-Djava.awt.headless=true")); }
   @Test void testMissingOpenedFile(@TempDir Path tmp){ unitTestsOk("testMissingOpenedFile", freshIntegrationRoot("testMissingOpenedFile"), List.of("-DfearlessInput.file="+PathClassLoader.argOf(tmp.resolve("gone.txt")))); }
   static List<String> fearPaths(Path data){ return new RealSourceOracleWithZip(data).allFiles().stream().map(Ref::fearPath).toList(); }
@@ -2009,8 +2065,16 @@ milk
     var broken= tmp.resolve("broken");
     Fs.writeUtf8(broken.resolve("data.fearless"), "");
     Fs.writeUtf8(broken.resolve("notes").resolve("Bad.txt"), "bad");
+    var zippedPub= zipped(pub, tmp.resolve("zipped_pub"), "My Pub (1).zip");
+    var zippedNotes= zipped(notes, tmp.resolve("zipped_notes"), "My Notes (1).zip");
+    dataProjectsOk("testDataProjects", tmp, pub, notes, broken);
+    assertEquals(List.of(true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false), Stream.of("wz.zip", "wn.zip", "wf.zip", "zf.zip", "zn.zip", "wz", "wn", "wf", "d3.zip", "d4", "ow", "zw.zip", "op", "zp.zip", "of/sub", ".00000000-0000-0000-0000-000000000000.tmp").map(n -> Fs.exists(notes.resolve(n))).toList());
+    dataProjectsOk("testDataProjectsZipped", tmp, zippedPub, zippedNotes, broken);
+    assertEquals(List.of("My Notes (1).zip"), Fs.list(zippedNotes).map(p -> p.getFileName().toString()).toList());
+  }
+  private void dataProjectsOk(String name, Path tmp, Path pub, Path notes, Path broken){
     Fs.writeUtf8(notes.resolve(".00000000-0000-0000-0000-000000000000.tmp").resolve("left.txt"), "left");
-    unitTestsOk("testDataProjects", freshIntegrationRoot("testDataProjects"), List.of(
+    unitTestsOk(name, freshIntegrationRoot("testDataProjects"), List.of(
       "-DfearlessData.data.Pub="+PathClassLoader.argOf(pub), lock("data.Pub", pub),
       "-DfearlessData.data.Notes="+PathClassLoader.argOf(notes), lock("data.Notes", notes),
       "-DfearlessData.data.Broken="+PathClassLoader.argOf(broken), lock("data.Broken", broken),
@@ -2018,7 +2082,6 @@ milk
     assertEquals(List.of("fear:/ascii.txt", "fear:/d1/keep.txt", "fear:/d2/two.txt", "fear:/data.fearless", "fear:/fresh/deeper/c.txt", "fear:/latin1.txt", "fear:/lk/a.txt", "fear:/mv/one.txt", "fear:/of/keep.txt",
       "fear:/raw.bin", "fear:/readme.txt", "fear:/todo/item.txt", "fear:/u16.txt", "fear:/u32.txt", "fear:/w1/b.txt",
       "fear:/wf/new/five.txt", "fear:/wf/one.txt", "fear:/wn/inner/three.txt", "fear:/wz/deep/four.txt", "fear:/wz/deep/two.txt", "fear:/zf/keep.txt", "fear:/zn/keep.txt"), fearPaths(notes));
-    assertEquals(List.of(true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false), Stream.of("wz.zip", "wn.zip", "wf.zip", "zf.zip", "zn.zip", "wz", "wn", "wf", "d3.zip", "d4", "ow", "zw.zip", "op", "zp.zip", "of/sub", ".00000000-0000-0000-0000-000000000000.tmp").map(n -> Fs.exists(notes.resolve(n))).toList());
   }
   static String row(BufferedImage png, int y){ return Join.of(IntStream.range(0, png.getWidth()).mapToObj(x -> "%08x".formatted(png.getRGB(x, y))).toList(), "", " ", ""); }
   static List<Integer> reds(BufferedImage png, int y){ return IntStream.range(0, png.getWidth()).mapToObj(x -> png.getRGB(x, y)>>16 & 255).toList(); }
