@@ -184,7 +184,7 @@ public final class Backend{
       .append("  static boolean run(String n){\n");
     mains.forEach((n,iface) -> sb
       .append("    if (n.equals(\"").append(n).append("\")){ _base._FluentGUI.startMain(n, ").append(defaultIcons.get(n)).append(".instance); return _base.Util.topLevel(()->")
-      .append(iface).append(".instance.imm$main$1(").append(typeName(new TName("base._CapProcess", 0, Pos.unknown))).append(".system())); }\n"));
+      .append(iface).append(".instance.imm$main$1(").append(typeName(new TName("base._CapSync", 0, Pos.unknown))).append(".system())); }\n"));
     sb.append("    throw new AssertionError(\"No main called \"+n+\" in package ").append(tools.pkgName()).append("\");\n  }\n}\n");
     Fs.writeUtf8(out.resolve("Main.java"), sb.toString());
   }
