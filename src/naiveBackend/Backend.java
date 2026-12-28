@@ -67,10 +67,7 @@ public final class Backend{
       .a("public interface "+iface+extendsClause(l)+"{\n");
     for (var m : l.ms()){ emitTopMethod(sb, l, m, abstractOnly, place); }
     var hasInstance= !abstractOnly && hasInstance(l);
-    if (isRepr(l)){
-      sb.a("  Object _reprCacheGet(Object k, java.util.function.Supplier<Object> f, long time);\n");
-      sb.a("  void _reprCacheFlush();\n");
-    }
+    if (isRepr(l)){ sb.a("  ReprCache _reprCache();\n"); }
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+cacheField(l)+logField(l)+"}\n"); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
     if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.defaultIcon(l))); }
@@ -101,10 +98,7 @@ public final class Backend{
     if (!l.name().equals(LiteralDeclarations.captureFree) && !LiteralDeclarations.has(l.cs(), LiteralDeclarations.captureFree)){ return "{"; }
     return ", _base.Norm$o$1.Own{ final Object _norm= _base.Norm$o$1.of(this); public Object _norm(){ return _norm; }";
   }
-  private boolean hasInstance(Literal l){
-    assert !l.thisName().isEmpty() || LiteralDeclarations.has(l.cs(), LiteralDeclarations.captureFree);
-    return l.ms().stream().noneMatch(m -> m.sig().abs() && m.sig().rc() != RC.mut);
-  }
+  private boolean hasInstance(Literal l){ return l.ms().stream().noneMatch(m -> m.sig().abs() && m.sig().rc() != RC.mut); }
 
   String extendsClause(Literal lit){ return Join.of(
     Stream.of(lit.cs().stream().map(c -> typeName(c.name())).distinct(), lit.onlyImmCapture().inner ? Stream.of("_base.OnlyImmCapture") : Stream.<String>of()).flatMap(s -> s),
