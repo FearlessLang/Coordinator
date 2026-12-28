@@ -1148,6 +1148,9 @@ zeroMemo
     var objects= probe(tmp, project, "alloc").stream().filter(l -> l.startsWith("io.github.humbleui.") || l.startsWith("java.lang.String ")).map(l -> l+"\n");
     utils.Err.strCmp(title+expected, title+objects.collect(Collectors.joining()));
   }
+  @Test void aMainEndsLessThanOneSecondAfterItsWindowCloses(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("0"), probe(tmp, "testGuiStill", "ends"));
+  }
   @Test void aStillLabelAndButtonAllocateNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStill", "io.github.humbleui.skija.Matrix33 1\n");
   }
@@ -2783,6 +2786,23 @@ Shown: Main{sys -> Block#
     managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=tiles"), "Nothing:{}\n");
     var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> l.startsWith("Packages ")).map(l -> l+"\n").collect(Collectors.joining());
     utils.Err.strCmp("Packages Name(a)\nPackages Name(b)\n", asked);
+  }
+  @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
+    var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
+    var mains= IntStream.rangeClosed(1, 25).mapToObj(i -> "\"weather.Exercise"+i+"\":null").collect(Collectors.joining(","));
+    Map.of(
+      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+weather+"}]",
+      "names", "{\"available\":{\"weather\":"+weather+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":{"+mains+"},\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ Thread.sleep(600000); }
+  out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=tabs"), "Nothing:{}\n");
+    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe Project: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
