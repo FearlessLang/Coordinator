@@ -1860,7 +1860,7 @@ REAL ASSET CONTENT
   static Path zipped(Path folder, Path to, String name) throws IOException{
     Fs.ensureDir(to);
     try (var out= new java.util.zip.ZipOutputStream(Files.newOutputStream(to.resolve(name)))){
-      for (var f : Fs.walk(folder, s -> s.filter(Fs::isRegularFile).sorted().toList())){
+      for (var f : Fs.walk(folder, s -> s.filter(p -> Fs.isRegularFile(p) && !folder.relativize(p).toString().startsWith(".")).sorted().toList())){
         out.putNextEntry(new java.util.zip.ZipEntry(folder.relativize(f).toString().replace('\\', '/')));
         out.write(Fs.readAllBytes(f));
         out.closeEntry();
