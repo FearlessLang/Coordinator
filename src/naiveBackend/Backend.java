@@ -24,7 +24,6 @@ import core.RC;
 import core.T;
 import core.TName;
 import offensiveUtils.Require;
-import realSourceOracle.SourceOracleWithAutoload;
 import tools.Fs;
 import utils.Join;
 import utils.Range;
@@ -83,7 +82,7 @@ public final class Backend{
     var fromNamed= l.ms().stream().anyMatch(m -> m.sig().m().equals(new MName(".name", 0)) && m.sig().origin().equals(named));
     if (!fromNamed){ return ""; }
     var name= l.name().s()+Join.of(Collections.nCopies(l.name().arity(), "_"), "[", ",", "]", "");
-    return "  "+modifier+" Object read$name$0(){ return _base.Str$c$0Instance.instance("+javaStrLit(name)+"); }\n";
+    return "  "+modifier+" Object read$name$0(){ return _base.Str$c$0Instance.instance("+LiteralDeclarations.javaString(name)+"); }\n";
   }
   private static boolean implementsType(Literal l, String name, int arity){ return LiteralDeclarations.has(l.cs(), new TName(name, arity, Pos.unknown)); }
   private static String cacheField(Literal l){
@@ -175,13 +174,13 @@ public final class Backend{
   }
   void writeMainJava(){
     var all= Join.of(mains.keySet().stream().map(n -> "\""+n+"\""), "{", ",", "}", "{}");
-    var assets= Join.of(tools.capabilities().autoloadedAssets().values().stream().map(Backend::assetLiteral), "{", ",", "}", "{}");
+    var assets= Join.of(tools.capabilities().autoloadedAssets().values().stream().map(t -> t.diskPath()+","+t.zipSteps()+","+t.zipEntry()), "", " ", "", "");
     var sb= new StringBuilder(8_000)
       .append("package _").append(tools.pkgName()).append(";\n\n")
       .append("public final class Main{\n")
       .append("  static{ _base.NativeLocale.force(); _base.Util.installParentLifeline(); }\n")
       .append("  static final String[] all= ").append(all).append(";\n")
-      .append("  public static final String[][] autoloadedAssets= ").append(assets).append(";\n")
+      .append("  public static final String autoloadedAssets= ").append(LiteralDeclarations.javaString(assets)).append(";\n")
       .append("  public static void main(String[] args){ var ok= true; for (String n: args.length == 0 ? all : args){ ok&= run(n); } if (!ok){ System.exit(1); } }\n")
       .append("  static boolean run(String n){\n");
     mains.forEach((n,iface) -> sb
@@ -191,13 +190,6 @@ public final class Backend{
     reachedByName.forEach((n,iface) -> sb.append("    if (n.equals(\"").append(n).append("\")){ return ").append(iface).append(".instance; }\n"));
     sb.append("    throw new AssertionError(\"No type called \"+n);\n  }\n}\n");
     Fs.writeUtf8(out.resolve("Main.java"), sb.toString());
-  }
-  static String assetLiteral(SourceOracleWithAutoload.Triple t){
-    return "{"+javaStrLit(t.diskPath())+","+javaStrLit(t.zipSteps())+","+javaStrLit(t.zipEntry())+"}";
-  }
-  static String javaStrLit(String s){
-    assert s.indexOf('"')<0 && s.indexOf('\\')<0 && s.indexOf('\n')<0 && s.indexOf('\r')<0;
-    return "\""+s+"\"";
   }
   String mangleOp(String op){ return Join.of(op.chars().mapToObj(c -> opNames.get(opChars.indexOf(c))), "", "_", ""); }
   static final String opChars= "+-*/%<>=!&|^~?#\\";
