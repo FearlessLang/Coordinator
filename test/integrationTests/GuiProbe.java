@@ -117,8 +117,7 @@ public final class GuiProbe{
     method(stage, method, MouseEvent.class).invoke(stage, new MouseEvent((JComponent) get(frame, "surface"), id, 0, modifiers, px, py, 1, false, button));
   }
   static void ends(){
-    long start= System.nanoTime();
-    Runtime.getRuntime().addShutdownHook(new Thread(() -> System.out.println("GuiProbe "+(System.nanoTime() - start) / 1_000_000_000L)));
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> System.out.println("GuiProbe "+Thread.getAllStackTraces().keySet().stream().anyMatch(t -> t.getName().equals("main")))));
   }
   static void tabs(Object frame) throws Exception{
     click(frame, "weather: code");

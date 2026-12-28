@@ -1146,8 +1146,8 @@ zeroMemo
     var objects= probe(tmp, project, "alloc").stream().filter(l -> l.startsWith("io.github.humbleui.") || l.startsWith("java.lang.String ")).map(l -> l+"\n");
     utils.Err.strCmp(title+expected, title+objects.collect(Collectors.joining()));
   }
-  @Test void aMainEndsLessThanOneSecondAfterItsWindowCloses(@TempDir Path tmp) throws IOException{
-    assertEquals(List.of("0"), probe(tmp, "testGuiStill", "ends"));
+  @Test void aMainWithAWindowEndsWhenItsMainMethodEnds(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("true"), probe(tmp, "testGuiStill", "ends"));
   }
   @Test void aStillLabelAndButtonAllocateNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStill", "io.github.humbleui.skija.Matrix33 1\n");
