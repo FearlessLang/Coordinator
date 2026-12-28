@@ -613,11 +613,6 @@ File:
   }
   public static UserError pathTimeInTheFuture(String projectName){ return new UserError("A folder or a file of a package inside the project "+disp(projectName)+" has a modification time in the future."); }
   public static UserError filesUpdated(String projectName){ return new UserError("Some files inside the project "+disp(projectName)+" were updated while the project was compiling."); }
-  private static String claim(String kind, String icon, String ext){ return "\"base."+kind+"["+icon+(ext.isEmpty() ? "" : ",\\\""+ext+"\\\"")+"]\""; }
-  public static UserError iconRefused(String main, String kind, MainsInfo.Claim c, String problem){
-    var from= disp(Join.of(Stream.of(c.diskPath(), c.zipSteps().replace(';', '/'), c.zipEntry()).filter(x -> !x.isEmpty()), "", "/", ""));
-    return new UserError("The icon "+disp(c.icon())+" in "+claim(kind, c.icon(), c.extension())+" of main "+disp(main)+" "+problem+" (from "+from+"):\nan icon must be a square PNG image with a side from 64 to 1024 pixels.");
-  }
   public static UserError claimIconNotAsset(SourceOracle src, Literal l, T.C c){
     var owner= owner(l);
     return new UserError(Message.of(src::loadString, List.of(new Frame(owner, l.span().inner)), Character.toUpperCase(owner.charAt(0))+owner.substring(1)+" implements "+disp(repr(c))+".\n"

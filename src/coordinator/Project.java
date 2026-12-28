@@ -1,15 +1,11 @@
 package coordinator;
 
 import fileSupport.LogFiles;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -21,7 +17,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import javax.imageio.ImageIO;
 
 import coordinator.Coordinator.Packages;
 import coordinator.Coordinator.ProjectState;
@@ -194,7 +189,6 @@ final class Project{
     var writes= new ArrayList<Runnable>();
     var core= c.frontend(p.name(), rich.sources(p.files()), rich.oracle(), other, vres, capabilities, writes::add);
     var manifest= MainsInfo.of(core, o, stdLibBase);
-    manifest.mains().forEach((main, m) -> m.icons().forEach(icon -> checkIcon(main, m, icon, stdLibBase)));
     replace(out.resolve(file(p.name(), "info")), OutputHelper.apiJson(core, maps(p), previous.map(manifest::carryChosen).orElse(manifest)));
     writes.forEach(Runnable::run);
     c.backend(p.name(), core, rich.oracle(), other, capabilities);
@@ -212,30 +206,11 @@ final class Project{
     }
   }
   private static String free(String prefix, Set<String> used){ return IntStream.iterate(0, i -> i+1).mapToObj(i -> prefix+i).filter(used::add).findFirst().orElseThrow(); }
-  private static final byte[] pngHead= {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
-  /// the error of a refused icon names the kind and the claim of the icon as the source writes the claim
-  private static UserError refused(String main, MainsInfo.Main m, MainsInfo.Claim icon, String problem){
-    var shortcut= m.shortcuts().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Report.iconRefused(main, "Shortcut", c, problem));
-    var openWith= m.openWiths().stream().filter(c -> c.icon().equals(icon.icon())).findFirst().map(c -> Report.iconRefused(main, "OpenWith", c, problem));
-    return shortcut.or(() -> openWith).orElseThrow();
-  }
-  static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon, Since since){
+  static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon){
     var inProject= !icon.icon().startsWith(base+".");
     var file= icon.diskPath().isEmpty() ? BuildWithZip.zippedProject(folder).orElseThrow() : (inProject ? folder : stdLibBase).resolve(icon.diskPath());
     var steps= icon.zipSteps().isEmpty() ? List.<String>of() : List.of(icon.zipSteps().split(";"));
-    return (inProject ? since : Since.anyTime).read(file, () -> icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry()));
-  }
-  private void checkIcon(String main, MainsInfo.Main m, MainsInfo.Claim icon, Path stdLibBase){
-    var bytes= iconBytes(folder, stdLibBase, icon, new Since(time(folder, startFile), name(folder)));
-    if (bytes.length < 24 || !Arrays.equals(bytes, 0, 16, pngHead, 0, 16)){ throw refused(main, m, icon, "is not a PNG image"); }
-    var w= ByteBuffer.wrap(bytes).getInt(16);
-    var h= ByteBuffer.wrap(bytes).getInt(20);
-    if (w != h || w < 64 || w > 1024){ throw refused(main, m, icon, "is "+w+"x"+h+" pixels"); }
-    if (!decodes(bytes)){ throw refused(main, m, icon, "is not a PNG image"); }
-  }
-  private static boolean decodes(byte[] bytes){
-    try{ return ImageIO.read(new ByteArrayInputStream(bytes)) != null; }
-    catch (IOException e){ return false; }
+    return icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry());
   }
   static void replace(Path file, String text){ replace(file, text.getBytes(StandardCharsets.UTF_8)); }
   static void replace(Path file, byte[] bytes){
