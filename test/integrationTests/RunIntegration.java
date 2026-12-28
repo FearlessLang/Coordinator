@@ -1187,8 +1187,8 @@ Again:Main{s->base.Debug#("again")}
 --- _col.info
 {
   "mains": {
-    "col.Again": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Hello": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
+    "col.Again": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.Hello": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2324,9 +2324,9 @@ A: Main{sys -> Block#
 _col/_rank_app.fear
 iii
 use base.Main as Main;
-Hello:Main{s->base.Debug#(base.IconsConflict.path+" "+(base.IconsConflict.readImage(s.assetRead, 1_000_000).width.getDataType.str))}
+Hello:Main{s->base.Debug#(base.IconsConflict.path+" "+(base.IconsConflict.readSvg(s.assetRead, base.UStrCleaners.utf8).width.getDataType.str))}
 """);
-    utils.Err.strCmp("fear:/_base/icons/conflict.png 256\n", coordinator(root).main(root, stLib));
+    utils.Err.strCmp("fear:/_base/icons/conflict.svg 48\n", coordinator(root).main(root, stLib));
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
@@ -2399,13 +2399,13 @@ Test:{ #: I -> I: Main, Shortcut[IconsFoo]{s->base.Debug#(`i`)} }
 --- _col.info
 {
   "mains": {
-    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "htm", "htm"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp2"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp042", "fapp042"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["base.IconsConflict", "icons/conflict.png", "", "", "b", "b"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.png", "", "", "", ""]]]
+    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "htm", "htm"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp2"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp042", "fapp042"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["base.IconsConflict", "icons/conflict.svg", "", "", "b", "b"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2940,7 +2940,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile0"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", ""]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile0"]], [["base.IconsConflict", "icons/conflict.svg", "", "", "", ""], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2949,7 +2949,7 @@ not read by the compiler
 --- _lib.info
 {
   "mains": {
-    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.png", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.png", "", "", "", ""]]]
+    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["base.IconsConflict", "icons/conflict.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2984,7 +2984,7 @@ B:Main{s->base.Debug#(`b`)}
 --- _a.info
 {
   "mains": {
-    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["a.IconsA", "_a/icons/a.png", "", "", "", ""]]]
+    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["a.IconsA", "_a/icons/a.png", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2993,8 +2993,8 @@ B:Main{s->base.Debug#(`b`)}
 --- _b.info
 {
   "mains": {
-    "b.B": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]],
-    "b.C": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
+    "b.B": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
+    "b.C": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3116,7 +3116,7 @@ Lib:base.Main, base.OpenWith[base.IconsConflict,"fear"]{s->base.Debug#(`lib`)}
 --- _lib.info
 {
   "mains": {
-    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.png", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.png", "", "", "", ""]]]
+    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["base.IconsConflict", "icons/conflict.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3248,7 +3248,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
+    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3286,7 +3286,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[], [], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
+    "col.Foo": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3302,7 +3302,7 @@ not read by the compiler
 --- _mid.info
 {
   "mains": {
-    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
+    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3393,7 +3393,7 @@ Foo:Opener, Other, Shortcut[base.IconsConflict,"fapp042"], OpenWith[IconsFoo]{s-
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.png", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]], [["base.IconsConflict", "icons/conflict.png", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.png", "", "", "", ""]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]], [["base.IconsConflict", "icons/conflict.svg", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
   },
   "attenuators": [],
   "dataRead": [],
