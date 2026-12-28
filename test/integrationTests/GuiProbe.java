@@ -44,6 +44,7 @@ public final class GuiProbe{
       if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("tabs")){ tabs(frame); }
       else if (mode.equals("ends")){ ends(); }
+      else if (mode.equals("pointer")){ pointer(frame); }
       else{
         Thread.sleep(1000);
         EventQueue.invokeAndWait(() -> measure(mode, frame));
@@ -90,6 +91,30 @@ public final class GuiProbe{
     var submit= method(queue, "submit", task);
     submit.invoke(queue, Proxy.newProxyInstance(task.getClassLoader(), new Class<?>[]{ task }, (_, _, _) -> { done.countDown(); return null; }));
     done.await();
+  }
+  static void pointer(Object frame) throws Exception{
+    EventQueue.invokeAndWait(() -> {
+      try{
+        send(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, 200, 100);
+        send(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, 100, 100);
+        send(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, -100, 100);
+        send(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, 10, 5);
+        send(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, 10, 5);
+        send(frame, "mouseMoved", MouseEvent.MOUSE_MOVED, 0, 390, 100);
+        send(frame, "mouseExited", MouseEvent.MOUSE_EXITED, 0, 420, 110);
+      }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
+    drained(frame);
+  }
+  static void send(Object frame, String method, int id, int modifiers, int x, int y) throws ReflectiveOperationException{
+    var stage= get(frame, "stage");
+    double scale= (double) method(stage, "scale").invoke(stage);
+    var offset= (Point) method(stage, "offset", double.class).invoke(stage, scale);
+    int px= offset.x + (int) Math.round((x + 0.5) * scale);
+    int py= offset.y + (int) Math.round((y + 0.5) * scale);
+    int button= id == MouseEvent.MOUSE_PRESSED || id == MouseEvent.MOUSE_RELEASED ? MouseEvent.BUTTON1 : MouseEvent.NOBUTTON;
+    method(stage, method, MouseEvent.class).invoke(stage, new MouseEvent((JComponent) get(frame, "surface"), id, 0, modifiers, px, py, 1, false, button));
   }
   static void ends(){
     long start= System.nanoTime();

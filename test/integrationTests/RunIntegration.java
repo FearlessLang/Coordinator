@@ -1180,6 +1180,19 @@ zeroMemo
     double rendering= nanos.get("render 81920") / (double) nanos.get("render 10240");
     assertTrue(rendering < 2, () -> "Rendering a frame of testGuiLongLine takes "+rendering+" times as long when its text areas hold a line of 81920 characters as when they hold a line of 10240 characters.\nA text area draws only the glyphs it shows: about as long; the test fails at 2 times.");
   }
+  List<String> pointer(Path tmp, String event) throws IOException{
+    var out= main(freshIntegrationRoot("testGuiPointer"), List.of("-javaagent:"+probeJar(tmp)+"=pointer"));
+    return out.lines().filter(l -> l.startsWith(event)).toList();
+  }
+  @Test void aDragIsGivenThePositionOfThePointerAlsoOverTheFearlessCornerAndOutsideTheWindow(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("dragged to +100 +100", "dragged to -100 +100", "dragged to +10 +5"), pointer(tmp, "dragged"));
+  }
+  @Test void theReleaseOfADragIsGivenThePositionOfThePointerAlsoOverTheFearlessCorner(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("released at +10 +5"), pointer(tmp, "released"));
+  }
+  @Test void theExitFromTheWindowIsGivenThePositionOfThePointer(@TempDir Path tmp) throws IOException{
+    assertEquals("exited at +420 +110", pointer(tmp, "exited").getLast());
+  }
   @Test void aTextAreaWithATextAndThenAnAppendShowsItsLastLine(@TempDir Path tmp) throws IOException{
     var title= "The virtual pixels of the text of the text area of testGuiAppend that are below its view:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiAppend", "below")));
