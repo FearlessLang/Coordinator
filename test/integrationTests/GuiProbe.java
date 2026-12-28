@@ -2,6 +2,8 @@ package integrationTests;
 
 import java.awt.EventQueue;
 import java.awt.Window;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -9,13 +11,20 @@ import java.lang.invoke.MethodType;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.regex.Pattern;
 import java.util.stream.LongStream;
 
 import javax.management.ObjectName;
+import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 
 public final class GuiProbe{
   static final List<Integer> lengths= List.of(10240, 81920);
@@ -28,8 +37,11 @@ public final class GuiProbe{
   static void run(String mode){
     try{
       var frame= frame();
-      Thread.sleep(1000);
-      EventQueue.invokeAndWait(() -> measure(mode, frame));
+      if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
+      else{
+        Thread.sleep(1000);
+        EventQueue.invokeAndWait(() -> measure(mode, frame));
+      }
       System.out.flush();
       method(frame, "closeRequest").invoke(frame);
     }
@@ -57,6 +69,48 @@ public final class GuiProbe{
       type(render, frame);
     }
     catch (Throwable t){ throw new Error(t); }
+  }
+  static void tiles(Object frame, Path tmp) throws Exception{
+    click(frame, "a: idle");
+    while (!Files.readString(tmp.resolve("log.txt")).contains("Packages Name(a)\n")){ Thread.sleep(20); }
+    click(frame, "b: idle");
+    Files.createFile(tmp.resolve("go"));
+    var done= new CountDownLatch(1);
+    var queue= get(get(frame, "guiRun"), "queue");
+    var task= Class.forName("_base.MF$7$1", true, queue.getClass().getClassLoader());
+    var submit= method(queue, "submit", task);
+    submit.invoke(queue, Proxy.newProxyInstance(task.getClassLoader(), new Class<?>[]{ task }, (_, _, _) -> { done.countDown(); return null; }));
+    done.await();
+  }
+  static void click(Object frame, String text) throws Exception{
+    var clicked= new boolean[1];
+    while (!clicked[0]){
+      Thread.sleep(20);
+      EventQueue.invokeAndWait(() -> {
+        try{ clicked[0] = clicked(frame, text); }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+    }
+  }
+  static boolean clicked(Object frame, String text) throws ReflectiveOperationException{
+    var top= get(frame, "top");
+    var button= button(top, text);
+    if (button.isEmpty()){ return false; }
+    var surface= (JComponent) get(top, "component");
+    var b= (JComponent) get(button.get(), "component");
+    var at= SwingUtilities.convertPoint(b, b.getWidth()/2, b.getHeight()/2, surface);
+    var mouse= get(frame, "mouse");
+    method(mouse, "mousePressed", MouseEvent.class).invoke(mouse, new MouseEvent(surface, MouseEvent.MOUSE_PRESSED, 0, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y, 1, false, MouseEvent.BUTTON1));
+    method(mouse, "mouseReleased", MouseEvent.class).invoke(mouse, new MouseEvent(surface, MouseEvent.MOUSE_RELEASED, 0, 0, at.x, at.y, 1, false, MouseEvent.BUTTON1));
+    return true;
+  }
+  static Optional<Object> button(Object w, String text) throws ReflectiveOperationException{
+    if (w.getClass().getName().equals("_base._Button") && get(w, "text").equals(text)){ return Optional.of(w); }
+    for (var k : (List<?>) method(w, "children").invoke(w)){
+      var res= button(k, text);
+      if (res.isPresent()){ return res; }
+    }
+    return Optional.empty();
   }
   static void alloc(MethodHandle render, Object frame) throws Throwable{
     int n= 200;

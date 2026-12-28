@@ -2705,6 +2705,27 @@ Shown: Main{sys -> Block#
   }
 """)));
   }
+  static String infoMsg(String text){ return "\""+text.replace("\\", "\\\\").replace("\"", "\\\"")+"\""; }
+  @Test void theWindowOfTheManagerSelectsTheProjectClickedWhileTheAnswerOfTheClickBeforeIsOnItsWay(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    var b= infoMsg("Str:\""+tmp.resolve("b")+"\"");
+    Map.of(
+      "metadata", "["+Stream.of(a, b).map(p -> "{\"attenuators\":null,\"kind\":\"idle\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "names", "{\"available\":{\"a\":"+a+",\"b\":"+b+"},\"busy\":null}",
+      "packages", "{\"state\":\"notCompiled\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  while (args[1].equals("Packages Name(a)") && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ Thread.sleep(600000); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+".txt")));
+""");
+    managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=tiles"), "Nothing:{}\n");
+    var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> l.startsWith("Packages ")).map(l -> l+"\n").collect(Collectors.joining());
+    utils.Err.strCmp("Packages Name(a)\nPackages Name(b)\n", asked);
+  }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
     UserError.root = root;
