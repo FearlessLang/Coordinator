@@ -4,6 +4,7 @@ import java.lang.classfile.ClassFile;
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import core.LiteralDeclarations;
 import core.M;
 import core.MName;
 import core.RC;
+import core.T;
 import core.TName;
 import offensiveUtils.Require;
 import realSourceOracle.SourceOracleWithAutoload;
@@ -115,7 +117,7 @@ public final class Backend{
     var jName= mangledMethodName(m.sig().rc(), m.sig().m());
     var o= m.sig().origin();
     if (!o.equals(l.name())){
-      if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(o)+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
+      if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(heir(l, m))+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
       return;
     }
     sb.a("  default Object "+jName+paramsSig(m)+"{\n");
@@ -131,6 +133,13 @@ public final class Backend{
     return l.cs().stream().map(c -> dec(c.name()))
       .filter(d -> !d.name().equals(o.name()) && !LiteralDeclarations.has(o.cs(), d.name()))
       .anyMatch(d -> d.ms().stream().anyMatch(mi -> mi.sig().origin().equals(d.name()) && mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())));
+  }
+  private TName heir(Literal l, M m){
+    var o= m.sig().origin();
+    return l.cs().stream().map(c -> dec(c.name()))
+      .filter(d -> d.name().equals(o) || LiteralDeclarations.has(d.cs(), o))
+      .max(Comparator.comparing((Literal d) -> clashes(d, m)).thenComparing(d -> d.cs().stream().map(T.C::name).distinct().count()))
+      .orElseThrow().name();
   }
   private Literal dec(TName n){ return LiteralDeclarations.from(n, local::get, tools.other()); }
   String ifaceNameFor(Literal l, String place){
