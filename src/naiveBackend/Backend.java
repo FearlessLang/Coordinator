@@ -4,6 +4,7 @@ import java.lang.classfile.ClassFile;
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import core.LiteralDeclarations;
 import core.M;
 import core.MName;
 import core.RC;
+import core.T;
 import core.TName;
 import offensiveUtils.Require;
 import realSourceOracle.SourceOracleWithAutoload;
@@ -65,16 +67,11 @@ public final class Backend{
       .a("public interface "+iface+extendsClause(l)+"{\n");
     for (var m : l.ms()){ emitTopMethod(sb, l, m, abstractOnly, place); }
     var hasInstance= !abstractOnly && hasInstance(l);
-    if (hasInstance && implementsType(l, "base.FileLog", 0)){
-      assert l.name().arity()==0;
-      sb.a("  _base.AppLog _appLog= _base.AppLog.open(java.nio.file.Path.of(\".out\",\"logs\",\"_"+tools.pkgName()+"\",\""+Fs.fileNameOfType(l.name().simpleName()).orElseThrow()+".log\"), false);\n  default _base.AppLog _log(){ return _appLog; }\n");
-    }
     if (isRepr(l)){
       sb.a("  Object _reprCacheGet(Object k, java.util.function.Supplier<Object> f, long time);\n");
       sb.a("  void _reprCacheFlush();\n");
     }
-    if (!abstractOnly){ sb.a(nameMethod(l, "default")); }
-    if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+"}\n"+cacheField(l)); }
+    if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+cacheField(l)+logField(l)+"}\n"); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
     if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
     fixers.put(iface, sb);
@@ -90,9 +87,14 @@ public final class Backend{
   private static String cacheField(Literal l){
     for (int shape : Range.of(0, 3)){
       var t= "_base.Cache"+shape;
-      if (implementsType(l, "base.CacheF", shape+1) || implementsType(l, "base.CacheMemo", shape+1)){ return "  "+t+" _cache= new "+t+"(1, instance);\n  default "+t+" _cache"+shape+"(){ return _cache; }\n"; }
+      if (implementsType(l, "base.CacheF", shape+1) || implementsType(l, "base.CacheMemo", shape+1)){ return " final "+t+" _cache= new "+t+"(1, this); public "+t+" _cache"+shape+"(){ return _cache; }"; }
     }
     return "";
+  }
+  private String logField(Literal l){
+    if (!implementsType(l, "base.FileLog", 0)){ return ""; }
+    assert l.name().arity()==0;
+    return " final _base.AppLog _appLog= _base.AppLog.open(java.nio.file.Path.of(\".out\",\"logs\",\"_"+tools.pkgName()+"\",\""+Fs.fileNameOfType(l.name().simpleName()).orElseThrow()+".log\"), false); public _base.AppLog _log(){ return _appLog; }";
   }
   private static String selfNorm(Literal l){
     if (!l.name().equals(LiteralDeclarations.captureFree) && !LiteralDeclarations.has(l.cs(), LiteralDeclarations.captureFree)){ return "{"; }
@@ -114,8 +116,9 @@ public final class Backend{
   void emitTopMethod(BytecodeLineFix sb, Literal l, M m, boolean abstractOnly, String place){
     var jName= mangledMethodName(m.sig().rc(), m.sig().m());
     var o= m.sig().origin();
+    if (o.s().equals("base.Named")){ sb.a(nameMethod(l, "default")); return; }
     if (!o.equals(l.name())){
-      if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(o)+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
+      if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(heir(l, m))+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
       return;
     }
     sb.a("  default Object "+jName+paramsSig(m)+"{\n");
@@ -131,6 +134,13 @@ public final class Backend{
     return l.cs().stream().map(c -> dec(c.name()))
       .filter(d -> !d.name().equals(o.name()) && !LiteralDeclarations.has(o.cs(), d.name()))
       .anyMatch(d -> d.ms().stream().anyMatch(mi -> mi.sig().origin().equals(d.name()) && mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())));
+  }
+  private TName heir(Literal l, M m){
+    var o= m.sig().origin();
+    return l.cs().stream().map(c -> dec(c.name()))
+      .filter(d -> d.name().equals(o) || LiteralDeclarations.has(d.cs(), o))
+      .max(Comparator.comparing((Literal d) -> clashes(d, m)).thenComparing(d -> d.cs().stream().map(T.C::name).distinct().count()))
+      .orElseThrow().name();
   }
   private Literal dec(TName n){ return LiteralDeclarations.from(n, local::get, tools.other()); }
   String ifaceNameFor(Literal l, String place){

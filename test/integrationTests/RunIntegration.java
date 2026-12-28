@@ -982,8 +982,8 @@ Applog: FileLog{}
     var logFiles= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile)
       .flatMap(p -> Fs.readUtf8(p).lines().filter(l -> l.contains("_base.AppLog.open("))).sorted().toList());
     utils.Err.strCmp("""
-[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","app_log.log"), false);
-[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","applog.log"), false);
+[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","app_log.log"), false);[###]
+[###]_base.AppLog.open(java.nio.file.Path.of(".out","logs","_p","applog.log"), false);[###]
 """, Join.of(logFiles, "", "\n", "\n"));
   }
   @Test void testAssets(){ testOk("testAssets");}
@@ -3625,6 +3625,29 @@ App:Main{s->Debug#(C.m)}
 """);
     utils.Err.strCmp("1\n", coordinator(root).main(root, stLib));
   }
+  @Test void aConcreteMethodInheritedByASupertypeImplementsTheAbstractMethodOfAnotherSupertype(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Nat as Nat;
+use base.Debug as Debug;
+Shape:{ .m: Nat }
+Base:{ .m: Nat -> 1 }
+Extra1:{}
+Extra2:{}
+Mid:Base,Extra1,Extra2{}
+Both:Shape,Mid{}
+Direct:Shape,Base{}
+MidDirect:Mid,Direct{}
+DirectMid:Direct,Mid{}
+BothDirect:Both,Direct{}
+Deep:Shape,MidDirect{}
+Two:Mid{ .m -> 2 }
+ShapeTwo:Shape,Mid,Two{}
+Mk:{ .mk(k: Nat): Shape -> Captures:Shape,Mid{ .k: Nat -> k } }
+App:Main{s->Debug#(Both.m.str+(MidDirect.m)+(DirectMid.m)+(BothDirect.m)+(Deep.m)+(Mk.mk(3).m)+(ShapeTwo.m))}
+""");
+    utils.Err.strCmp("1111112\n", main(root, List.of()));
+  }
   @Test void anAbstractTypeInheritsTheNameOfTwoNamedSupertypes(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
@@ -3642,6 +3665,33 @@ App:Main{s->Debug#(D.name)}
 """);
     utils.Err.strCmp("p.D\n", coordinator(root).main(root, stLib));
   }
+  @Test void aLiteralCapturingAVariableHasItsOwnNameUnderTwoNamedSupertypes(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Nat as Nat;
+use base.Debug as Debug;
+use base.Named as Named;
+A:Named{}
+B:Named{}
+Mk:{ .mk(k: Nat): Named -> Bar:A,B{ .k: Nat -> k } }
+App:Main{s->Debug#(Mk.mk(1).name)}
+""");
+    utils.Err.strCmp("p.Bar\n", main(root, List.of()));
+  }
+  @Test void theNameOfNamedImplementsTheAbstractNameOfAnotherSupertype(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Nat as Nat;
+use base.Str as Str;
+use base.Debug as Debug;
+use base.Named as Named;
+HasName:{ read .name: Str }
+Both:HasName,Named{}
+Mk:{ .mk(k: Nat): HasName -> Bar:Named,HasName{ .k: Nat -> k } }
+App:Main{s->Debug#(Both.name+" "+(Mk.mk(1).name))}
+""");
+    utils.Err.strCmp("p.Both p.Bar\n", main(root, List.of()));
+  }
   @Test void anAbstractTypeInheritsTheLogOfTwoInMemoryLogSupertypes(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
@@ -3658,6 +3708,51 @@ D:C{ .x -> 3 }
 App:Main{s->Debug#(D.x)}
 """);
     utils.Err.strCmp("3\n", coordinator(root).main(root, stLib));
+  }
+  @Test void aTypeInheritsTheLogOfAnAbstractTypeWithTwoFileLogSupertypes(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.FileLog as FileLog;
+use base.Str as Str;
+A:FileLog{}
+B:FileLog{}
+C:A,B{ .x: Str }
+D:C{ .x -> "logged by D" }
+App:Main{s->D.log(D.x)}
+""");
+    main(root, List.of());
+    var logs= root.resolve(".out", "logs", "_p");
+    assertEquals(theOneLogFile(logs, "d$"), theOneLogFile(logs, ""));
+    utils.Err.strCmp("[###] logged by D\n", Fs.readUtf8(theOneLogFile(logs, "d$")));
+  }
+  @Test void aSubtypeOfAnAbstractTypeWithTwoCacheSupertypesHasACacheOfItsOwn(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Debug as Debug;
+use base.Nat as Nat;
+use base.Cache as Cache;
+use base.CacheF as CacheF;
+A:CacheF[Nat]{ # -> Block#(Debug#("a"), 1) }
+B:CacheF[Nat]{ # -> Block#(Debug#("b"), 2) }
+C:A,B{ # -> Block#(Debug#("c"), this.x); .x: Nat }
+D:C{ .x -> 3 }
+App:Main{s->Block#
+  .do{ Debug#(Cache#(A)) }
+  .do{ Debug#(Cache#(D)) }
+  .do{ Debug#(Cache#(A)) }
+  .do{ Debug#(Cache#(D)) }
+  .done
+  }
+""");
+    utils.Err.strCmp("""
+a
+1
+c
+3
+1
+3
+""", main(root, List.of()));
   }
   @Test void aTypeCannotImplementTwoCaches(@TempDir Path tmp){
     var root= tmp.resolve("root");
