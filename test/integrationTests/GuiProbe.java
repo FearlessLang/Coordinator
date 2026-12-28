@@ -111,8 +111,8 @@ public final class GuiProbe{
     var stage= get(frame, "stage");
     double scale= (double) method(stage, "scale").invoke(stage);
     var offset= (Point) method(stage, "offset", double.class).invoke(stage, scale);
-    int px= offset.x + (int) Math.round((x + 0.5) * scale);
-    int py= offset.y + (int) Math.round((y + 0.5) * scale);
+    int px= offset.x + (int) Math.ceil((x + 0.5) * scale - 0.5);
+    int py= offset.y + (int) Math.ceil((y + 0.5) * scale - 0.5);
     int button= id == MouseEvent.MOUSE_PRESSED || id == MouseEvent.MOUSE_RELEASED ? MouseEvent.BUTTON1 : MouseEvent.NOBUTTON;
     method(stage, method, MouseEvent.class).invoke(stage, new MouseEvent((JComponent) get(frame, "surface"), id, 0, modifiers, px, py, 1, false, button));
   }

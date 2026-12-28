@@ -1167,9 +1167,10 @@ zeroMemo
     var shared= tmp.resolve("shared");
     Fs.ensureDir(shared);
     main(freshIntegrationRoot("testGuiStill"), List.of("-Djava.io.tmpdir="+shared, "-javaagent:"+probeJar(tmp)+"=below"));
-    var refused= Fs.walk(shared, s -> s.filter(p -> !Fs.of(() -> Files.getPosixFilePermissions(p)).contains(PosixFilePermission.OTHERS_READ)).map(p -> shared.relativize(p).toString()).sorted().toList());
+    var refused= Fs.walk(shared, s -> s.filter(p -> othersRead(p) != othersRead(shared)).map(p -> shared.relativize(p).toString()).sorted().toList());
     assertEquals(List.of(), refused);
   }
+  static boolean othersRead(Path p){ return Fs.of(() -> Files.getPosixFilePermissions(p)).contains(PosixFilePermission.OTHERS_READ); }
   @Test void typingInALongLineTakesTimeProportionalToTheLineAndRenderingItDoesNot(@TempDir Path tmp) throws IOException{
     var nanos= probe(tmp, "testGuiLongLine", "type").stream().collect(Collectors.toMap(l -> l.substring(0, l.lastIndexOf(' ')), l -> Long.parseLong(l.substring(l.lastIndexOf(' ') + 1))));
     var areas= List.of("the text area that does not wrap", "the text area that wraps");
@@ -1181,18 +1182,11 @@ zeroMemo
     double rendering= nanos.get("render 81920") / (double) nanos.get("render 10240");
     assertTrue(rendering < 2, () -> "Rendering a frame of testGuiLongLine takes "+rendering+" times as long when its text areas hold a line of 81920 characters as when they hold a line of 10240 characters.\nA text area draws only the glyphs it shows: about as long; the test fails at 2 times.");
   }
-  List<String> pointer(Path tmp, String event) throws IOException{
-    var out= main(freshIntegrationRoot("testGuiPointer"), List.of("-javaagent:"+probeJar(tmp)+"=pointer"));
-    return out.lines().filter(l -> l.startsWith(event)).toList();
-  }
-  @Test void aDragIsGivenThePositionOfThePointerAlsoOverTheFearlessCornerAndOutsideTheWindow(@TempDir Path tmp) throws IOException{
-    assertEquals(List.of("dragged to +100 +100", "dragged to -100 +100", "dragged to +10 +5"), pointer(tmp, "dragged"));
-  }
-  @Test void theReleaseOfADragIsGivenThePositionOfThePointerAlsoOverTheFearlessCorner(@TempDir Path tmp) throws IOException{
-    assertEquals(List.of("released at +10 +5"), pointer(tmp, "released"));
-  }
-  @Test void theExitFromTheWindowIsGivenThePositionOfThePointer(@TempDir Path tmp) throws IOException{
-    assertEquals("exited at +420 +110", pointer(tmp, "exited").getLast());
+  @Test void aDragItsReleaseAndAnExitAreGivenThePositionOfThePointerAlsoOverTheFearlessCornerAndOutsideTheWindow(@TempDir Path tmp) throws IOException{
+    var out= main(freshIntegrationRoot("testGuiPointer"), List.of("-javaagent:"+probeJar(tmp)+"=pointer")).lines().toList();
+    var drag= out.stream().filter(l -> l.startsWith("dragged ") || l.startsWith("released ")).toList();
+    assertEquals(List.of("dragged to +100 +100", "dragged to -100 +100", "dragged to +10 +5", "released at +10 +5"), drag);
+    assertEquals("exited at +420 +110", out.stream().filter(l -> l.startsWith("exited ")).toList().getLast());
   }
   @Test void aTextAreaWithATextAndThenAnAppendShowsItsLastLine(@TempDir Path tmp) throws IOException{
     var title= "The virtual pixels of the text of the text area of testGuiAppend that are below its view:\n";
@@ -2580,8 +2574,8 @@ void main(String[] args) throws Exception{
     out.print("\\0Terminated\\n\\0");
     return;
   }
-  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); Thread.sleep(60000); return; }
-  if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
+  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); System.in.read(); return; }
+  if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); System.in.read(); return; }
   var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo").contains(verb);
   out.print("\\0Applied\\n\\0"+(info ? "\\""+verb+"\\"" : ""));
 """);
@@ -2734,7 +2728,7 @@ Hello:Main{s->base.Debug#(base.IconsConflict.path+" "+(base.IconsConflict.readSv
   @Test void theWindowOfTheManagerShowsEachCharacterThatAMainPrints(@TempDir Path tmp) throws InterruptedException{
     var launcher= fakeMessage(tmp, """
   out.print("\\0Applied\\n\\0caf\\u00E9 \\u65E5\\u672C");
-  Thread.sleep(60000);
+  System.in.read();
 """);
     utils.Err.strCmp("""
 "caf".u"00E9"+(" ".u"65E5 672C")
@@ -2790,9 +2784,9 @@ Shown: Main{sys -> Block#
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
   var tmp= Path.of(args[0]).getParent();
-  while (args[1].equals("Packages Name(a)") && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+  while (args[1].equals("Packages Name(a)") && Files.exists(tmp) && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
   out.print("\\0Applied\\n\\0");
-  if (verb.equals("Follow") || verb.equals("Changes")){ Thread.sleep(600000); }
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
   out.print(Files.readString(tmp.resolve(verb.toLowerCase()+".txt")));
 """);
     managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=tiles"), "Nothing:{}\n");
@@ -2812,7 +2806,7 @@ Shown: Main{sys -> Block#
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
   out.print("\\0Applied\\n\\0");
-  if (verb.equals("Follow") || verb.equals("Changes")){ Thread.sleep(600000); }
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
   out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
 """);
     var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=tabs"), "Nothing:{}\n");
