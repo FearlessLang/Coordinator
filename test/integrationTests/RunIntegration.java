@@ -1992,9 +1992,12 @@ milk
     Fs.writeUtf8(broken.resolve("data.fearless"), "");
     Fs.writeUtf8(broken.resolve("notes").resolve("Bad.txt"), "bad");
     Fs.writeUtf8(notes.resolve(".00000000-0000-0000-0000-000000000000.tmp").resolve("left.txt"), "left");
+    var diary= tmp.resolve("diary");
+    Fs.writeUtf8(diary.resolve("data.fearless"), "");
     unitTestsOk("testDataProjects", freshIntegrationRoot("testDataProjects"), List.of(
       "-DfearlessData.data.Pub="+PathClassLoader.argOf(pub), lock("data.Pub", pub),
       "-DfearlessData.data.Notes="+PathClassLoader.argOf(notes), lock("data.Notes", notes),
+      "-DfearlessData.data.Diary="+PathClassLoader.argOf(diary), lock("data.Diary", diary),
       "-DfearlessData.data.Broken="+PathClassLoader.argOf(broken), lock("data.Broken", broken),
       "-DfearlessData.data.Gone="+PathClassLoader.argOf(tmp.resolve("gone")), lock("data.Gone", tmp.resolve("gone"))));
     assertEquals(List.of("fear:/ascii.txt", "fear:/d1/keep.txt", "fear:/d2/two.txt", "fear:/data.fearless", "fear:/fresh/deeper/c.txt", "fear:/latin1.txt", "fear:/lk/a.txt", "fear:/mv/one.txt", "fear:/of/keep.txt",
