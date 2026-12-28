@@ -334,7 +334,7 @@ Child: InfoMain{ sys, arg -> arg }
     compile(coordinator(root), root);
     var java= Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var code= Push.of(root.resolve(Coordinator.outDir), coordinator(root).sharedClasspath());
-    var cmd= Push.of(List.of(List.of(java, "-ea"), Coordinator.runData(root, stLib), PathClassLoader.codeArgs(code), List.of("-cp", PathClassLoader.jar().toString(), PathClassLoader.class.getName(), "_base._CapProcess$18g$0", "p.Child")));
+    var cmd= Push.of(List.of(List.of(java, "-ea"), Coordinator.runData(root, stLib), PathClassLoader.codeArgs(code), List.of("-cp", PathClassLoader.jar().toString(), PathClassLoader.class.getName(), "_base._CapSync$5k$0", "p.Child")));
     var pb= new ProcessBuilder(cmd).redirectErrorStream(true);
     if (Fs.isLinux()){ pb.environment().put("LC_ALL", "C.UTF-8"); }
     var p= pb.start();
@@ -485,7 +485,7 @@ Writer: InfoMain{sys, arg -> Block#
   }
 Stopper: Main{sys -> Block#
   .var[Nat] i = {0}
-  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(sys.process.terminate(sys.process.start(Writer, Infos.msg "a", {}), Infos.msg ""), (c.get) >= 20 ? {.then -> Break#; .else -> Continue#}))})
+  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(sys.sync.terminate(sys.sync.start(Writer, Infos.msg "a", {}), Infos.msg ""), (c.get) >= 20 ? {.then -> Break#; .else -> Continue#}))})
   .return{ sys.out.println "terminated" }
   }
 """);
@@ -507,12 +507,12 @@ Forever: InfoMain{sys, arg -> Block#
   .return{ arg }
   }
 Leaver: InfoMain{sys, arg -> Block#
-  .let v= {sys.process.start(Forever, arg, {})}
+  .let v= {sys.sync.start(Forever, arg, {})}
   .return{ arg }
   }
 Waiter: Main{sys -> Block#
-  .let w= {sys.process.start(Leaver, Infos.msg "a", {})}
-  .return{ sys.locked(Lists#(w), {}, {}, {_ -> sys.out.println "all ended"}) }
+  .let w= {sys.sync.start(Leaver, Infos.msg "a", {})}
+  .return{ sys.sync.locked(Lists#(w), {}, {}, {_ -> sys.out.println "all ended"}) }
   }
 """);
     utils.Err.strCmp("all ended\n", main(root, List.of()).replace("x", ""));
@@ -1419,7 +1419,7 @@ use base.Void as Void;
 Child: InfoMain{ sys, arg -> Block#(Log.log "child", arg) }
 Parent: Main{ sys -> Block#
   .do{ Log.log "parent before" }
-  .do{ sys.locked(base.Lists#(sys.process.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
+  .do{ sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
   .return{ Log.log "parent after" }
   }
 """);
