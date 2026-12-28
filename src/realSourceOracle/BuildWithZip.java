@@ -2,6 +2,8 @@ package realSourceOracle;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import java.io.UncheckedIOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,7 +40,11 @@ public final class BuildWithZip{
   }
   List<Ref> build(){
     reqTime(root, Path.of(""));
-    reqNoEmptyDirs();
+    try{ reqNoEmptyDirs(); }
+    catch (UncheckedIOException e){
+      if (e.getCause() instanceof FileSystemException f && f.getFile().endsWith(".")){ checkFolderName(Path.of(f.getFile())); }
+      throw e;
+    }
     Fs.walkV(root, s -> s
       .filter(p -> !p.equals(root))
       .filter(p -> !Fs.isDirectory(p))
@@ -91,6 +97,12 @@ public final class BuildWithZip{
       if (!isInvisible(new PathEntry(root, d.resolveSibling("")))){ throw Report.emptyDirectory(d); }
       addKids(new PathEntry(root, d, since));
     }
+  }
+  /// On Windows, Java enters the folder "a" at the path "a.": when there is no folder "a", a walk ends with an error.
+  private void checkFolderName(Path folder){
+    var kid= new PathEntry(root, root.relativize(folder).resolve("in")).parent();
+    if (isInvisible(kid)){ checkIndividualInvisibleSegment(kid); }
+    checkIndividualVisibleSegment(kid);
   }
   private static void reqTime(Path abs, Path rel){
     var t= Fs.lastModified(abs);
