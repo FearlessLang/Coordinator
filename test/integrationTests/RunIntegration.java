@@ -65,7 +65,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
-import coordinator.CapabilityEnvironment;
 import coordinator.Coordinator;
 import coordinator.MainsInfo;
 import core.E.Literal;
@@ -110,12 +109,9 @@ final class RunIntegration{
       @Override public Path modsPath(){ return ResolveResource.coordinatorJars; }
       @Override public Optional<Path> baseCachePath(){ return Optional.of(baseCache); }
       @Override public Path stdLibBase(){ return ResolveResource.stLibPath; }
-      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
+      @Override public void backend(BackendTools tools){
         duringCompile.run();
-        Coordinator.super.backend(pkgName, core, oracle, other, capabilities);
-      }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return BackendTools.of(pkgName, oracle, other, core, project.resolve(Coordinator.outDir), baseCachePath(), ResolveResource.stLibRTPath, capabilities);
+        Coordinator.super.backend(tools);
       }
       @Override public String runAllMains(Path p, Path stdLibBase, String pkgName) throws InterruptedException{
         return Coordinator.runMains(Push.of(Coordinator.runData(p, stdLibBase), jvmArgs), Push.of(p.resolve(Coordinator.outDir), sharedClasspath()), "_"+pkgName+".Main", this::mainEnded);
@@ -617,12 +613,9 @@ App:Main{s->Debug#("hi")}
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
       @Override public Path stdLibBase(){ return base.stdLibBase(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return base.backendTools(pkgName, oracle, other, core, capabilities);
-      }
-      @Override public List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, CapabilityEnvironment capabilities, Consumer<Runnable> writes){
+      @Override public List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, Path out, boolean testable, Consumer<Runnable> writes){
         frontends.add(pkgName);
-        return Coordinator.super.frontend(pkgName, files, oracle, other, vres, capabilities, writes);
+        return Coordinator.super.frontend(pkgName, files, oracle, other, vres, out, testable, writes);
       }
     };
   }
@@ -964,12 +957,9 @@ Cases:{
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
       @Override public Path stdLibBase(){ return base.stdLibBase(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return base.backendTools(pkgName, oracle, other, core, capabilities);
-      }
-      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
-        new Backend(genJava, base.backendTools(pkgName, oracle, other, core, capabilities)).produceJavaCode();
-        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+pkgName+".jar"), "");
+      @Override public void backend(BackendTools tools){
+        new Backend(genJava, tools).produceJavaCode();
+        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+tools.pkgName()+".jar"), "");
       }
     }, root);
     var got= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile).sorted().map(p -> p.getFileName()+(Fs.readUtf8(p).contains("_base.OnlyImmCapture") ? " only imm" : "")).toList());
@@ -1010,12 +1000,9 @@ Applog: FileLog{}
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
       @Override public Path stdLibBase(){ return base.stdLibBase(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return base.backendTools(pkgName, oracle, other, core, capabilities);
-      }
-      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
-        new Backend(genJava, base.backendTools(pkgName, oracle, other, core, capabilities)).produceJavaCode();
-        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+pkgName+".jar"), "");
+      @Override public void backend(BackendTools tools){
+        new Backend(genJava, tools).produceJavaCode();
+        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+tools.pkgName()+".jar"), "");
       }
     }, root);
     var logFiles= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile)
@@ -6361,9 +6348,6 @@ Z:Main{s->base.Debug#(`z`)}
     var noBaseJar= new Coordinator(){
       @Override public Optional<Path> baseCachePath(){ return c.baseCachePath(); }
       @Override public List<Path> sharedClasspath(){ return List.of(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return c.backendTools(pkgName, oracle, other, core, capabilities);
-      }
     };
     utils.Err.strCmp("Tool error: javac[###]", assertThrows(IllegalArgumentException.class, () -> compile(noBaseJar, root)).getMessage());
     assertTrue(Fs.exists(out(root, "_p.jar")));

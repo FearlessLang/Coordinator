@@ -23,7 +23,6 @@ import core.MName;
 import core.RC;
 import core.T;
 import core.TName;
-import offensiveUtils.Require;
 import tools.Fs;
 import utils.Join;
 import utils.Range;
@@ -37,16 +36,17 @@ public final class Backend{
   final TreeMap<String,String> defaultIcons= new TreeMap<>();
   final TreeMap<String,String> reachedByName= new TreeMap<>();
   final Map<TName,Literal> local;
+  final MagicConsistency checks;
   public Backend(Path out, BackendTools tools){
-    assert Require.nonNull(out, tools);
     this.out= out;
     this.tools= tools;
     local= AllLs.of(tools.decs());
+    checks= new MagicConsistency(tools.rt());
   }
   boolean isRepr(Literal l){ return l.name().equals(new TName("base.Repr", 1, Pos.unknown)); }
   public Consumer<Path> produceJavaCode(){
     Fs.cleanDir(out);
-    for (var d : tools.decs()){ generateInterface(d, false, ""); tools.checks().checkFileReplacement(d, decTypeName(d.name())); }
+    for (var d : tools.decs()){ generateInterface(d, false, ""); checks.checkFileReplacement(d, decTypeName(d.name())); }
     writeMainJava();
     return this::fix;
   }
@@ -127,7 +127,7 @@ public final class Backend{
       sb.a("    throw new AssertionError(\"Uncallable method: "+ifaceNameFor(l, place)+"."+jName+" on \"+this.getClass().getName());\n  }\n");
       return;
     }
-    tools.checks().checkTopMethod(m, decTypeName(l.name(), place), jName, hasInstance(l));
+    checks.checkTopMethod(m, decTypeName(l.name(), place), jName, hasInstance(l));
     new ProduceBody(sb, this, l.thisName(), m, l.infName() ? place : decTypeName(l.name())+"$$$"+jName).emitBody();
   }
   private boolean clashes(Literal l, M m){
@@ -174,7 +174,7 @@ public final class Backend{
   }
   void writeMainJava(){
     var all= Join.of(mains.keySet().stream().map(n -> "\""+n+"\""), "{", ",", "}", "{}");
-    var assets= Join.of(tools.capabilities().autoloadedAssets().values().stream().map(t -> t.diskPath()+","+t.zipSteps()+","+t.zipEntry()), "", " ", "", "");
+    var assets= Join.of(tools.autoloadedAssets().values().stream().map(t -> t.diskPath()+","+t.zipSteps()+","+t.zipEntry()), "", " ", "", "");
     var sb= new StringBuilder(8_000)
       .append("package _").append(tools.pkgName()).append(";\n\n")
       .append("public final class Main{\n")

@@ -5,38 +5,31 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.opentest4j.AssertionFailedError;
 
-import coordinator.CapabilityEnvironment;
 import coordinator.Coordinator;
-import core.E.Literal;
 import core.OtherPackages;
 import naiveBackend.BackendTools;
 import realSourceOracle.SourceOracleWithAutoload;
 import resources.ResolveResource;
-import tools.SourceOracle;
 import utils.Push;
 
 public final class TestBuildBase{
   static{ utils.Err.setUp(AssertionFailedError.class, Assertions::assertEquals, Assertions::assertTrue); }
   static Coordinator coordinator(Path base, Path debugOut){ return new Coordinator(){
     @Override public Path modsPath(){  return ResolveResource.coordinatorJars; }
-    @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-      return BackendTools.of(pkgName, oracle, other, core, debugOut, baseCachePath(), true, ResolveResource.stLibRTPath, capabilities);
-    }
     @Override public String main(Path path, Path stdLibBase) throws InterruptedException{
       var stLib= sourceOracle(stdLibBase, Since.anyTime);
       var pkgName= "base";
       var other= OtherPackages.empty();
       var rich= SourceOracleWithAutoload.ofBase(stLib);
-      var capabilities= new CapabilityEnvironment(rich.autoloadedAssets());
-      var core= frontend(pkgName, rich.sources(stLib.allFiles()), rich.oracle(), other, Map.of(), capabilities, Runnable::run);
-      backend(pkgName, core, rich.oracle(), other, capabilities);
+      var core= frontend(pkgName, rich.sources(stLib.allFiles()), rich.oracle(), other, Map.of(), debugOut, true, Runnable::run);
+      backend(new BackendTools(pkgName, core, other, rich.autoloadedAssets(), debugOut, Optional.of(ResolveResource.stLibRTPath)));
       var jars= Push.of(debugOut, sharedClasspath());
       return Coordinator.runMains(Coordinator.runData(debugOut.getParent(), base), jars, "_"+pkgName+".Main", _ -> {});
     }

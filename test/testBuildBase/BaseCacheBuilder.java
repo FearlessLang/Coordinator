@@ -1,16 +1,10 @@
 package testBuildBase;
 
 import java.nio.file.Path;
-import java.util.List;
 
-import coordinator.CapabilityEnvironment;
 import coordinator.Coordinator;
-import core.E.Literal;
-import core.OtherPackages;
-import naiveBackend.BackendTools;
 import resources.ResolveResource;
 import tools.Fs;
-import tools.SourceOracle;
 import utils.OneOr;
 
 public final class BaseCacheBuilder{
@@ -25,17 +19,13 @@ public final class BaseCacheBuilder{
     return OneOr.of("Expected exactly one '"+name+"' dir under "+root, found.stream());
   }
   public static void buildInto(Path modsDir, Path stdLibDir, boolean generatesTests){
-    var pkgName= "base";
     var scratch= stdLibDir.resolve("_baseScratch");
     Fs.ensureDir(scratch);
     try{
       var c= new Coordinator(){
         @Override public Path modsPath(){ return modsDir; }
-        @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-          return BackendTools.of(pkgName, oracle, other, core, scratch, baseCachePath(), generatesTests, ResolveResource.stLibRTPath, capabilities);
-        }
       };
-      c.buildBaseCache(ResolveResource.stLibPath, scratch, stdLibDir.resolve("baseCache"));
+      c.buildBaseCache(ResolveResource.stLibPath, scratch, stdLibDir.resolve("baseCache"), generatesTests);
     }
     finally{ Fs.rmTree(scratch); }
   }
