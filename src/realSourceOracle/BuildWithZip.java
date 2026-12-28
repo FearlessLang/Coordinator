@@ -28,18 +28,16 @@ public final class BuildWithZip{
     return AutoloadHandler.components(r.fearPath()).stream().anyMatch(s -> s.startsWith("."));
   }
   private final Path root;
-  private final boolean dated;
   private final Since since;
   private final ArrayList<Ref> visibleFiles= new ArrayList<>();
   private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> visKidsByDir= new LinkedHashMap<>();
   private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> dotKidsByDir= new LinkedHashMap<>();
-  BuildWithZip(Path root, boolean dated, Since since){
+  BuildWithZip(Path root, Since since){
     this.root= root.toAbsolutePath().normalize();
-    this.dated= dated;
     this.since= since;
   }
   List<Ref> build(){
-    if (dated){ reqTime(root, Path.of("")); }
+    reqTime(root, Path.of(""));
     reqNoEmptyDirs();
     Fs.walkV(root, s -> s
       .filter(p -> !p.equals(root))
@@ -65,7 +63,7 @@ public final class BuildWithZip{
       ? Report.invisibleOnlyRegularFilesAndDirs(abs)
       : Report.onlyRegularFilesAndDirs(abs);
     }
-    if (!invisible && dated){ reqTime(abs, rel); }
+    if (!invisible){ reqTime(abs, rel); }
     if (!invisible && rel.getFileName().toString().endsWith(".zip")){ checkTooLong(pe); reqNoSiblingForZipName(rel); collectBodyDiskZip(rel); return; }
     addKids(pe);
     if (!invisible){ visibleFiles.add(pe); }
@@ -86,7 +84,7 @@ public final class BuildWithZip{
       nonEmpty.add(rel.resolveSibling(""));
       if (!Fs.isDirectory(abs)){ return; }
       dirs.add(rel);
-      if (dated && !isInvisible(new PathEntry(root, rel))){ reqTime(abs, rel); }
+      if (!isInvisible(new PathEntry(root, rel))){ reqTime(abs, rel); }
     }));
     dirs.removeAll(nonEmpty);
     for (var d : dirs){

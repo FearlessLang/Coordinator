@@ -28,7 +28,6 @@ import coordinator.Coordinator.ProjectState;
 import core.E.Literal;
 import core.OtherPackages;
 import core.TName;
-import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
 import realSourceOracle.ZipEntry;
@@ -173,9 +172,8 @@ final class Project{
   private void compileCode(Path stdLibBase){
     otherFiles().forEach(Fs::rmTree);
     ownPackages.stream().filter(p -> Fs.exists(out.resolve(file(p.name(), "unfinished")))).forEach(p -> Fs.rmTree(out.resolve(file(p.name(), "jar"))));
-    var stLib= RealSourceOracleWithZip.stdLib(stdLibBase);
     var seen= visible(folder);
-    for (var p : ownPackages){ if (!upToDate(out, p.name(), seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stLib, stdLibBase); } }
+    for (var p : ownPackages){ if (!upToDate(out, p.name(), seen) || !optApi(p.name()).orElseThrow().inputsSnapshot().equals(maps(p))){ compilePackage(p, stdLibBase); } }
   }
   private OtherPackages other(Pkg p){
     var lower= lowerPackages(p);
@@ -183,7 +181,7 @@ final class Project{
     for (var q : lower){ if (!q.name().equals(base)){ res = res.mergeWith(optApi(q.name()).orElseThrow().types(), 0); } }
     return res;
   }
-  private void compilePackage(Pkg p, SourceOracle stLib, Path stdLibBase){
+  private void compilePackage(Pkg p, Path stdLibBase){
     var unfinished= out.resolve(file(p.name(), "unfinished"));
     replace(unfinished, "\n");
     var previous= optApi(p.name()).map(Api::manifest);
@@ -194,7 +192,7 @@ final class Project{
     var capabilities= new CapabilityEnvironment(rich.autoloadedAssets());
     var writes= new ArrayList<Runnable>();
     var core= c.frontend(p.name(), rich.sources(p.files()), rich.oracle(), other, vres, capabilities, writes::add);
-    var manifest= MainsInfo.of(core, o, stLib);
+    var manifest= MainsInfo.of(core, o, stdLibBase);
     manifest.mains().forEach((main, m) -> m.icons().forEach(icon -> checkIcon(main, m, icon, stdLibBase)));
     replace(out.resolve(file(p.name(), "info")), OutputHelper.apiJson(core, maps(p), previous.map(manifest::carryChosen).orElse(manifest)));
     writes.forEach(Runnable::run);
