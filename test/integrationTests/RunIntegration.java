@@ -2734,7 +2734,7 @@ Hello:Main{s->base.Debug#(base.IconsConflict.path+" "+(base.IconsConflict.readSv
   String managerGuiWith(Path tmp, String main, List<String> jvmArgs, String code) throws InterruptedException{
     var root= tmp.resolve("manager_gui");
     UserError.root = root;
-    for (var f : List.of("_rank_app.fear", "logs.fear")){ Fs.writeUtf8(root.resolve("_manager_gui", f), Fs.readUtf8(managerGui.resolve(f))); }
+    Fs.copyTree(managerGui, root.resolve("_manager_gui"));
     Fs.writeUtf8(root.resolve("_manager_gui", "more_mains.fear"), code);
     var c= coordinator(root);
     compile(c, root);
