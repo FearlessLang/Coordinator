@@ -456,6 +456,12 @@ MyTests: UnitTests {::
   @Test void infosFromStrOfAMapAllocatesInProportionToTheText(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
   .check{Infos.fromStr("{" + (UpTo#10_000 .flow.map{n -> `"` + n + `":"v"`}.join ",") + "}").getMap.size.assertEq 10_000}
 """); }
+  @Test void theSumOfTwoInfoMapsAllocatesInProportionToTheirKeys(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Block#
+    .let i= {Infos.fromStr("{" + (UpTo#10_000 .flow.map{n -> `"` + n + `":"v"`}.join ",") + "}")}
+    .return{(i + i).getMap.size.assertEq 10_000}
+    }
+"""); }
   @Test void eSetRemoveOfTheCellsOfAGridAllocatesInProportionToTheRemovedCells(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
   .check{Block#
     .let s= {Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY)}
