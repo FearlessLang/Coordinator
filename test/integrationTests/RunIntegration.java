@@ -429,6 +429,47 @@ top level main
 """, run("mainInMethod"));
   }
   @Test void testingStandardLibrary(){ testOk("testingStandardLibrary");}
+  private void runsInAHeapNeverFreed(Path tmp, String checks){
+    var root= unitTestsProject(tmp, """
+use base.UnitTests as UnitTests;
+use base.List as List;
+use base.Nat as Nat;
+use base.Block as Block;
+use base.Infos as Infos;
+use base.OrderHashBy as OrderHashBy;
+UpTo: { #(n: Nat): List[Nat] -> (0 =~~= (n - 1)).flow.list }
+Cell: { read .x: Nat; read .y: Nat }
+Cells: { #(n: Nat): List[Cell] -> UpTo#n .flow.map{i -> this.of(i.getRem 200, i.getTruncDiv 200)}.list; .of(x: Nat, y: Nat): Cell -> { .x -> x; .y -> y } }
+ByX: OrderHashBy[Cell,Nat] { # c -> c.x }
+ByY: OrderHashBy[Cell,Nat] { # c -> c.y }
+MyTests: UnitTests {::
+%s  }
+""".formatted(checks));
+    utils.Err.strCmp("", main(root, List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError")));
+  }
+  @Test void flowDistinctAllocatesInProportionToTheElements(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{UpTo#20_000 .flow.distinct{::}.size.assertEq 20_000}
+  .check{UpTo#20_000 .flow.distinctMut{::}.size.assertEq 20_000}
+"""); }
+  @Test void flowMappingAllocatesInProportionToTheElements(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{UpTo#20_000 .flow.mapping({::}, {.key n -> n; .elem n -> n}).size.assertEq 20_000}
+"""); }
+  @Test void biFlowMappingAllocatesInProportionToThePairs(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{UpTo#20_000 .flow.with(UpTo#20_000 .flow).mapping({::}, {.key k, _ -> k; .elem _, e -> e}).size.assertEq 20_000}
+"""); }
+  @Test void infosFromStrOfAMapAllocatesInProportionToTheText(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Infos.fromStr("{" + (UpTo#10_000 .flow.map{n -> `"` + n + `":"v"`}.join ",") + "}").getMap.size.assertEq 10_000}
+"""); }
+  @Test void eSetRemoveAllocatesInProportionToTheRemovedElementsWhenElementsShareAHash(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Block#
+    .let s= {Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY)}
+    .do{Cells#20_000 .flow.for(s, {cells, c -> cells.remove c .void})}
+    .return{s.size.assertEq 0}
+    }
+"""); }
+  @Test void eSetRemoveIfAllocatesInProportionToTheElementsWhenElementsShareAHash(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY).removeIf{c -> c.x < 100}.size.assertEq 10_000}
+"""); }
   //every main runs under base.NoManager, Child and Failing on their own first; every process Parent starts keeps that attenuator and adds its own
   //Failing run as a new process prints nothing: its Info reaches Parent, which prints it
   @Test void testProcessAttenuation(){
