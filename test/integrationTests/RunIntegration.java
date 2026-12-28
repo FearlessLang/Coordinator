@@ -68,6 +68,7 @@ import core.OtherPackages;
 import fileSupport.JUnitReport;
 import naiveBackend.Backend;
 import naiveBackend.BackendTools;
+import realSourceOracle.LongPath;
 import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.SourceOracleWithAutoload;
 import resources.ResolveResource;
@@ -2179,7 +2180,21 @@ Terminate Name(hello)
 """.formatted(base16), Fs.readUtf8(tmp.resolve("log.txt")).replace("\r\n", "\n"));
   }
   @Test void testNoManager(@TempDir Path tmp){
-    unitTestsOk("testNoManager", freshIntegrationRoot("testNoManager"), List.of("-DfearlessData.nomgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("nomgr.Pub", managerData(tmp))));
+    try{
+      named(tmp, "in.", "", 2);
+      named(tmp, "sub.", "a", 3);
+      Fs.of(() -> Fs.write(tmp.resolve("in"), new byte[]{1}));
+      unitTestsOk("testNoManager", freshIntegrationRoot("testNoManager"), List.of("-DfearlessInput.file="+PathClassLoader.argOf(tmp.resolve("in.")), "-DfearlessData.nomgr.Pub="+PathClassLoader.argOf(managerData(tmp)), lock("nomgr.Pub", managerData(tmp))));
+    }
+    finally{
+      if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
+    }
+  }
+  static void named(Path folder, String name, String inside, int content){
+    var made= folder.resolve(Fs.isWindows() ? "made" : name);
+    Fs.ensureDir(made.resolve(inside).getParent());
+    Fs.of(() -> Fs.write(made.resolve(inside), new byte[]{(byte)content}));
+    if (Fs.isWindows()){ Fs.ofV(() -> LongPath.move(LongPath.of(made), LongPath.of(folder, name))); }
   }
   String afterAppliedManager(Path tmp, String main){
     var launcher= fakeMessage(tmp, """
