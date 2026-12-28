@@ -279,7 +279,7 @@ Foo: Bar {
     var subMut= fooMethod(RC.mut, subName);
     var sub= namedType("pkg.Sub", List.of(new T.C(supName, List.of())), List.of(subMut));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"));
     var refs= builder.inheritedMethods(sub, subMut);
     assertEquals(1, refs.size());
     assertTrue(refs.getFirst().method() == supMut);
@@ -294,7 +294,7 @@ Foo: Bar {
     var top= namedType("pkg.Top",
       List.of(new T.C(midName, List.of()), new T.C(baseName, List.of())), List.of());
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(base, mid, top), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(base, mid, top), Optional.empty(), "pkg", Path.of("pkg.html"));
     var refs= builder.inheritedMethods(top, midSame);
     assertEquals(2, refs.size());
     assertTrue(refs.stream().anyMatch(r -> r.method() == midSame));
@@ -310,7 +310,7 @@ Foo: Bar {
     var subImm= fooMethod(RC.imm, subName);
     var sub= namedType("pkg.Sub", List.of(new T.C(supName, List.of())), List.of(subMut, subImm));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(sup, Optional.empty());
     builder.visitLiteral(sub, Optional.empty());
     var ms= List.copyOf(type(builder, sub).methods);
@@ -323,7 +323,7 @@ Foo: Bar {
     var sup= namedType("pkg.Sup", List.of(), List.of(fooMethod(RC.mut, supName), fooMethod(RC.imm, supName)));
     var sub= namedType("pkg.Sub", List.of(new T.C(supName, List.of())), List.of(fooMethod(RC.mut, subName), fooMethod(RC.imm, subName)));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(sup, Optional.empty());
     builder.visitLiteral(sub, Optional.empty());
     var html= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty()).render();
@@ -345,7 +345,7 @@ Foo: Bar {
     var one= namedType("pkg.Pair", List.of(), List.of());
     var two= new Literal(RC.imm, new TName("pkg.Pair", 2, Pos.unknown), twoBounds(), List.of(), "this", List.of(), freshSrc(), false);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(two, one), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(two, one), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(two, Optional.empty());
     builder.visitLiteral(one, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s);
@@ -356,7 +356,7 @@ Foo: Bar {
     var one= namedType("pkg.Pair", List.of(), List.of());
     var two= new Literal(RC.imm, new TName("pkg.Pair", 2, Pos.unknown), twoBounds(), List.of(), "this", List.of(), freshSrc(), false);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(one, two), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(one, two), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(one, Optional.empty());
     builder.visitLiteral(two, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s);
@@ -370,7 +370,7 @@ Foo: Bar {
     var a= namedType("pkg.A", List.of(), List.of(namedMethod(".bar", aName)));
     var b= namedType("pkg.B", List.of(), List.of(namedMethod(".bar", bName)));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(a, b), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(a, b), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(a, Optional.empty());
     builder.visitLiteral(b, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s);
@@ -384,7 +384,7 @@ Foo: Bar {
     var mut= fooMethodAt(RC.mut, name, TSpan.fromPos(Pos.of(file, 0, 2), 1));
     var foo= namedType("pkg.Foo", List.of(), List.of(imm, mut));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(foo), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(foo), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(foo, Optional.empty());
     var renderer= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty());
     var qualified= new DocRef.MethodName(Optional.of(new DocRef.TypeName(Optional.empty(), "Foo", OptionalInt.empty())), ".foo", OptionalInt.empty());
@@ -398,7 +398,7 @@ Foo: Bar {
     var a= namedType("pkg.A", List.of(), List.of(namedMethod(".bar", aName), methodTaking(".bar", aName, "x", aName)));
     var b= namedType("pkg.B", List.of(), List.of(methodTaking(".bar", bName, "x", bName)));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(a, b), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(a, b), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(a, Optional.empty());
     builder.visitLiteral(b, Optional.empty());
     var renderer= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty());
@@ -424,7 +424,7 @@ Foo: Bar {
     var sup= namedType("pkg.Sup", List.of(), List.of(bar));
     var sub= namedType("pkg.Sub", List.of(new T.C(supName, List.of())), List.of(bar));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(sup, Optional.empty());
     builder.visitLiteral(sub, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s);
@@ -493,7 +493,7 @@ Foo: Bar {
     var bar= namedMethod(".bar", ownerName);
     var owner= namedType("pkg.Holder", List.of(), List.of(bar));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s);
     var ref= new DocRef.MethodName(Optional.of(new DocRef.LocalName("this")), ".bar", OptionalInt.empty());
@@ -503,7 +503,7 @@ Foo: Bar {
   @Test void aMethodThatTheDocumentedTypeDoesNotHaveIsUnresolved(){
     var owner= namedType("pkg.Holder", List.of(), List.of());
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s);
     var ref= new DocRef.MethodName(Optional.of(new DocRef.LocalName("this")), ".nope", OptionalInt.empty());
@@ -523,7 +523,7 @@ Foo: Bar {
     var local= namedType("pkg.Widget", List.of(), List.of());
     var other= OtherPackages.start(Map.of(), List.of(namedType("third.Widget", List.of(), List.of())), 0L);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, other, List.of(local), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, other, List.of(local), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(local, Optional.empty());
     var resolver= new DocResolver("pkg", builder.types, other, TName::s);
     var link= resolver.resolveType(new DocRef.TypeName(Optional.empty(), "Widget", OptionalInt.empty()));
@@ -538,7 +538,7 @@ Foo: Bar {
     var holder= namedType("pkg.Holder", List.of(), List.of(toBase));
     var other= OtherPackages.start(Map.of(), List.of(namedType("base.List", List.of(), List.of())), 0L);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, other, List.of(local, holder), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, other, List.of(local, holder), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(local, Optional.empty());
     builder.visitLiteral(holder, Optional.empty());
     var html= new HtmlDocRenderer(DocNames.uses(Stream.of(local.name(), holder.name()), new ExportedToStr("pkg", Map.of())::typeName), new DocResolver("pkg", builder.types, other, TName::s), Optional.empty()).render();
@@ -551,7 +551,7 @@ Foo: Bar {
     var holder= namedType("pkg.Holder", List.of(), List.of(get));
     var other= OtherPackages.start(Map.of("pkg", Map.of("v", "q fear:/_pkg/_rank_pkg.fear")), List.of(namedType("q.Thing", List.of(), List.of())), 0L);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, other, List.of(holder), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, other, List.of(holder), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(holder, Optional.empty());
     var html= new HtmlDocRenderer(DocNames.uses(Stream.of(holder.name()), new ExportedToStr("pkg", Map.of())::typeName), new DocResolver("pkg", builder.types, other, TName::s), Optional.empty()).render();
     utils.Err.strCmp("[###]<span class=\"sig\">.get:<a href=\"_q.html#type-q_2e_Thing-0\">[###]", html);
@@ -584,7 +584,7 @@ Foo: Bar {
     var at= Pos.of(file, 2, 1);
     var anon= new Literal(RC.imm, new TName("pkg._AAnon", 0, at), List.of(), List.of(), "this", List.of(), srcAt(at), true);
     var oracle= SourceOracle.debugBuilder().putURI(file, "\nx /// the anonymous one\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(anon), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(anon), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(anon, Optional.empty());
     var renderer= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty());
     assertFalse(renderer.render().contains("Anon"));
@@ -595,7 +595,7 @@ Foo: Bar {
     var bar= namedMethod(".bar", ownerName);
     var owner= namedType("pkg.Holder", List.of(), List.of(bar));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     var text= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty()).renderText();
     assertEquals("""
@@ -805,7 +805,7 @@ Holder
     var holder= namedType("pkg.Holder", List.of(), List.of());
     var suppressor= namedType("pkg.AllAutoTests_pkg", List.of(), List.of());
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(holder, suppressor), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(holder, suppressor), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(holder, Optional.empty());
     builder.visitLiteral(suppressor, Optional.empty());
     type(builder, holder).declared(bar, () -> List.of(
@@ -826,7 +826,7 @@ Holder
     var colliding= new Literal(RC.imm, new TName("pkg._Holder_Examples", 0, collidingPos),
       List.of(), List.of(), "this", List.of(), collidingSrc, false);
     var oracle= SourceOracle.debugBuilder().putURI(file, "l1\nl2\nl3\nl4\n_Holder_Examples: Test {}\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(holder, colliding), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(holder, colliding), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(holder, Optional.empty());
     builder.visitLiteral(colliding, Optional.empty());
     type(builder, holder).declared(bar, () -> List.of(
@@ -845,7 +845,7 @@ Holder
     var subMut= fooMethod(RC.mut, subName);
     var sub= namedType("pkg.Sub", List.of(new T.C(supName, List.of())), List.of(subMut));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sup, sub), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(sup, Optional.empty());
     builder.visitLiteral(sub, Optional.empty());
     var text= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty()).renderText();
@@ -856,7 +856,7 @@ Holder
     var owner= namedType("pkg.Holder", List.of(), List.of());
     var rank= URI.create("fear:/_pkg/_rank_pkg.fear");
     var oracle= SourceOracle.debugBuilder().putURI(file, "Holder:{}\n").putURI(rank, "use base.Nat as Nat;\n/// stray\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     var ex= assertThrows(UserError.class, () -> builder.complete(TName::s, true, Runnable::run));
     utils.Err.strCmp("""
@@ -879,7 +879,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var aaa= namedMethodAt(".aaa", ownerName, Pos.of(file, 1, 11));
     var owner= namedType("pkg.Holder", List.of(), List.of(zzz, aaa));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".zzz->1;  .aaa->2 /// trailing note\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     var ex= assertThrows(UserError.class, () -> builder.complete(TName::s, true, Runnable::run));
     utils.Err.strCmp("[###]more than one declaration on the same line[###]", ex.getMessage());
@@ -891,7 +891,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var ccc= namedMethodAt(".ccc", ownerName, Pos.of(file, 1, 19));
     var owner= namedType("pkg.Holder", List.of(), List.of(aaa, bbb, ccc));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".aaa->1; .bbb->2; .ccc->3 /// note\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     assertThrows(UserError.class, () -> builder.complete(TName::s, true, Runnable::run));
   }
@@ -901,7 +901,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var aaa= namedMethodAt(".aaa", ownerName, Pos.of(file, 1, 11));
     var owner= namedType("pkg.Holder", List.of(), List.of(zzz, aaa));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".zzz->1;  .aaa->2 //- let x={1}\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     var ex= assertThrows(UserError.class, () -> builder.complete(TName::s, true, Runnable::run));
     utils.Err.strCmp("[###]more than one declaration on the same line[###]", ex.getMessage());
@@ -912,7 +912,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var inner= namedMethodAt(".then", ownerName, Pos.of(file, 1, 9));
     var owner= namedType("pkg.Holder", List.of(), List.of(outer, inner));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".hash->{.then->1};/// hash via str\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     builder.complete(TName::s, true, Runnable::run);
   }
@@ -922,7 +922,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var inner= namedMethodAt(".inner", ownerName, Pos.of(file, 1, 9));
     var owner= namedType("pkg.Holder", List.of(), List.of(outer, inner));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".outer->{///doc\n}\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     assertThrows(UserError.class, () -> builder.complete(TName::s, true, Runnable::run));
   }
@@ -932,7 +932,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var aaa= namedMethodAt(".aaa", ownerName, Pos.of(file, 2, 1));
     var owner= namedType("pkg.Holder", List.of(), List.of(zzz, aaa));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".zzz->1\n.aaa->2 /// trailing note\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     builder.complete(TName::s, true, Runnable::run);
   }
@@ -942,7 +942,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var aaa= namedMethodAt(".aaa", ownerName, Pos.of(file, 1, 11));
     var owner= namedType("pkg.Holder", List.of(), List.of(zzz, aaa));
     var oracle= SourceOracle.debugBuilder().putURI(file, ".zzz->1;  .aaa->2\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(owner), Optional.empty(), "pkg", tmp.resolve("pkg.html"));
     builder.visitLiteral(owner, Optional.empty());
     builder.complete(TName::s, true, Runnable::run);
   }
@@ -953,7 +953,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var sub= namedType("pkg.Sub", List.of(), List.of(subMut, subImm));
     var top= namedType("pkg.Top", List.of(new T.C(subName, List.of())), List.of(subMut, subImm));
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sub, top), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(sub, top), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(sub, Optional.empty());
     builder.visitLiteral(top, Optional.empty());
     var html= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty()).render();
@@ -986,7 +986,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var one= namedType("pkg.Pair", List.of(), List.of(namedMethod(".bar", oneName)));
     var two= new Literal(RC.imm, twoName, twoBounds(), List.of(), "this", List.of(namedMethod(".bar", twoName)), freshSrc(), false);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(one, two), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(one, two), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(one, Optional.empty());
     builder.visitLiteral(two, Optional.empty());
     var html= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty()).render();
@@ -1002,7 +1002,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var hidden= new Literal(RC.imm, hiddenName, List.of(), List.of(), "this",
       List.of(namedMethod(".bar", hiddenName)), freshSrc(), true);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(a, b, hidden), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(a, b, hidden), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(a, Optional.empty());
     builder.visitLiteral(b, Optional.empty());
     builder.visitLiteral(hidden, Optional.empty());
@@ -1022,7 +1022,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var one= namedType("pkg.Pair", List.of(), List.of(namedMethod(".bar", oneName)));
     var two= new Literal(RC.imm, twoName, twoBounds(), List.of(), "this", List.of(namedMethod(".bar", twoName)), freshSrc(), false);
     SourceOracle oracle= List::of;
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(one, two), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(one, two), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(one, Optional.empty());
     builder.visitLiteral(two, Optional.empty());
     var renderer= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty());
@@ -1039,7 +1039,7 @@ declaration it documents, or turn it into a plain // comment.""", ex.getMessage(
     var foo= namedType("pkg.Foo", List.of(), List.of(fooMethodAt(RC.imm, fooName, TSpan.fromPos(Pos.of(file, 5, 1), 1))));
     var bar= namedType("pkg.Bar", List.of(), List.of(fooMethodAt(RC.imm, barName, TSpan.fromPos(Pos.of(file, 7, 1), 1))));
     var oracle= SourceOracle.debugBuilder().putURI(file, "/// Gives `this` back,\n/// with one line more.\n///\n/// Not in the option.\n.foo->{}\n/// ```\n.foo->{}\n").build();
-    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(foo, bar), Optional.empty(), "pkg", Path.of("pkg.html"), true);
+    var builder= new HtmlDocBuilder(oracle, OtherPackages.empty(), List.of(foo, bar), Optional.empty(), "pkg", Path.of("pkg.html"));
     builder.visitLiteral(foo, Optional.empty());
     builder.visitLiteral(bar, Optional.empty());
     var renderer= new HtmlDocRenderer(Map.of(), new DocResolver("pkg", builder.types, OtherPackages.empty(), TName::s), Optional.empty());

@@ -8,14 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -41,8 +39,7 @@ public final class BuildWithZip{
   private final Path root;
   private final Since since;
   private final ArrayList<Ref> visibleFiles= new ArrayList<>();
-  private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> visKidsByDir= new LinkedHashMap<>();
-  private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> dotKidsByDir= new LinkedHashMap<>();
+  private final LinkedHashMap<RefParent,LinkedHashSet<RefParent>> kidsByDir= new LinkedHashMap<>();
   BuildWithZip(Path root, Since since){
     this.root= root.toAbsolutePath().normalize();
     this.since= since;
@@ -65,21 +62,16 @@ public final class BuildWithZip{
     return visibleFiles.stream().sorted(Comparator.comparing(Ref::fearPath)).toList();
   }
   private void collectZippedProject(Path zip){
-    visKidsByDir.clear();
-    dotKidsByDir.clear();
+    kidsByDir.clear();
     reqTime(zip, root.relativize(zip));
     collectBodyDiskZip(root.relativize(zip));
     checkKids();
   }
   private void checkKids(){
-    visKidsByDir.forEach((_,kids) -> {
-      kids.forEach(BuildWithZip::checkIndividualVisibleSegment);
-      checkCollectiveVisible(kids);
-    });
-    dotKidsByDir.forEach((_,kids) -> {
-      kids.forEach(BuildWithZip::checkIndividualInvisibleSegment);
-      checkCollectiveInvisible(kids);
-    });
+    for (var kids : kidsByDir.values()){
+      kids.forEach(BuildWithZip::checkSegment);
+      checkTogether(kids);
+    }
   }
   private void collectFile(Path abs){
     var rel= root.relativize(abs);
@@ -101,6 +93,7 @@ public final class BuildWithZip{
     if (!Fs.exists(sibling)){ return; }
     throw Report.zipNameClashes(new PathEntry(root, rel), new PathEntry(root, siblingRel), Fs.isDirectory(sibling) ? "folder" : "plain file");
   }
+  private static final Pattern editTmp= Pattern.compile("\\.[0-9a-f-]{36}\\.tmp");
   private void reqNoEmptyDirs(){
     var dirs= new LinkedHashSet<Path>();
     var nonEmpty= new LinkedHashSet<Path>();
@@ -114,6 +107,7 @@ public final class BuildWithZip{
       if (!isInvisible(new PathEntry(root, rel))){ reqTime(abs, rel); }
     }));
     dirs.removeAll(nonEmpty);
+    dirs.removeIf(d -> editTmp.matcher(d.toString()).matches());
     for (var d : dirs){
       if (!isInvisible(new PathEntry(root, d.resolveSibling("")))){ throw Report.emptyDirectory(d); }
       addKids(new PathEntry(root, d, since));
@@ -121,9 +115,7 @@ public final class BuildWithZip{
   }
   /// On Windows, Java enters the folder "a" at the path "a.": when there is no folder "a", a walk ends with an error.
   private void checkFolderName(Path folder){
-    var kid= new PathEntry(root, root.relativize(folder).resolve("in")).parent();
-    if (isInvisible(kid)){ checkIndividualInvisibleSegment(kid); }
-    checkIndividualVisibleSegment(kid);
+    checkSegment(new PathEntry(root, root.relativize(folder).resolve("in")).parent());
   }
   private static void reqTime(Path abs, Path rel){
     var t= Fs.lastModified(abs);
@@ -138,10 +130,7 @@ public final class BuildWithZip{
     }
   }
   private void addKids(RefParent leaf){
-    for (var p= leaf; p.parent() != p; p = p.parent()){
-      var m= isInvisible(p.parent()) ? dotKidsByDir : visKidsByDir;
-      m.computeIfAbsent(p.parent(), _ -> new LinkedHashSet<>()).add(p);
-    }
+    for (var p= leaf; p.parent() != p; p = p.parent()){ kidsByDir.computeIfAbsent(p.parent(), _ -> new LinkedHashSet<>()).add(p); }
   }
   static final long futureTolerance= 5_000;
   static void checkTooLong(RefParent kid){
@@ -152,11 +141,11 @@ public final class BuildWithZip{
   public static String foldKey(String name){
     return name.chars().map(c -> 'A'<=c && c<='Z' ? c+('a'-'A') : c).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
   }
-  public static void checkIndividualVisibleSegment(RefParent kid){
+  private static void checkSegment(RefParent kid){
     checkTooLong(kid);
     var name= Fs.fileNameWithExtension(kid.fearPath());
+    if (isInvisible(kid)){ hiddenProblem(name).ifPresent(f -> { throw f.apply(kid); }); return; }
     var d0= name.indexOf('.');
-    if (d0 == 0){ checkIndividualInvisibleSegment(kid); return; }
     var split= d0>0 && kid instanceof Ref;
     checkVisibleAtom(kid, split ? name.substring(0, d0) : name);
     if (split){ checkExt(kid, name.substring(d0 + 1)); return; }
@@ -177,11 +166,6 @@ public final class BuildWithZip{
     tail.chars().filter(c -> !Fs.isExtSegChar((char)c)).findFirst().ifPresent(c -> { throw Report.extInvalidChar(kid, (char)c); });
   }
   private static final String winBadChars= "<>:\"/\\|?*";
-  private static void checkIndividualInvisibleSegment(RefParent kid){
-    assert isInvisible(kid);
-    checkTooLong(kid);
-    hiddenProblem(Fs.fileNameWithExtension(kid.fearPath())).ifPresent(f -> { throw f.apply(kid); });
-  }
   static Optional<Function<RefParent,UserError>> hiddenProblem(String name){
     if (name.endsWith(".") || name.endsWith(" ")){ return Optional.of(k -> Report.invisibleNoTrailingDotOrSpace(k, name)); }
     for (int cp : name.codePoints().toArray()){
@@ -191,22 +175,17 @@ public final class BuildWithZip{
     if (reserved(name)){ return Optional.of(k -> Report.invisibleWindowsReservedDeviceName(k, base(name), name)); }
     return Optional.empty();
   }
-  static boolean reserved(String name){ return Fs.winReserved.contains(base(name)) || moreReserved.matcher(base(name)).matches(); }
+  static boolean reserved(String name){ return Fs.winReserved.contains(base(name)) || List.of("conin$", "conout$").contains(base(name)); }
   private static String base(String name){
     var d= name.indexOf('.');
     return foldKey((d<0 ? name : name.substring(0, d)).replaceAll(" +$", ""));
   }
-  private static final Pattern moreReserved= Pattern.compile("conin\\$|conout\\$");
-  private static void checkCollectiveInvisible(Collection<RefParent> kids){
+  private static void checkTogether(LinkedHashSet<RefParent> kids){
     var seenKeyToName= new HashMap<String,String>();
-    for (var kid : kids){ checkCollectiveInvisibleFocusOn(seenKeyToName, kid); }
-  }
-  private static void checkCollectiveInvisibleFocusOn(HashMap<String,String> seenKeyToName, RefParent kid){
-    var name= Fs.fileNameWithExtension(kid.fearPath());
-    var prev= seenKeyToName.putIfAbsent(foldKey(name), name);
-    if (prev != null){ throw Report.invisibleSiblingNamesCollide(kid, prev, name); }
-  }
-  private static void checkCollectiveVisible(Set<RefParent> kids){
-    checkCollectiveInvisible(kids.stream().filter(kid -> Fs.fileNameWithExtension(kid.fearPath()).startsWith(".")).toList());
+    for (var kid : kids){
+      var name= Fs.fileNameWithExtension(kid.fearPath());
+      var prev= seenKeyToName.putIfAbsent(foldKey(name), name);
+      if (prev != null){ throw Report.invisibleSiblingNamesCollide(kid, prev, name); }
+    }
   }
 }

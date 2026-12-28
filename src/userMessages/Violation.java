@@ -3,8 +3,6 @@ package userMessages;
 import static userMessages.UserError.die;
 import static userMessages.UserError.path;
 
-import java.nio.file.Path;
-
 /// Violation: Fearless can no longer do its safe job.
 /// Not necessarily a bad actor. An operating system that does not offer a service we
 /// need, a folder we cannot own, a packaged runtime that fails, and our own generated
@@ -46,17 +44,4 @@ it can recognise them and explain them to you. This request failed:
 %s""".formatted(path(what), freshCopyThenReport()), cause);
   }
   public static UserError couldNotForceEnglish(String what){ return couldNotForceEnglish(what, null); }
-  //-- the packaged runtime, or this copy of Fearless, is damaged
-  public static UserError cacheMissingBaseApiFile(Path apiJson){
-    return new UserError("""
-Fearless could not load the API of its own standard library.
-
-This copy of Fearless should already have this file:
-%s
-
-%s""".formatted(
-        path(apiJson.toString()),
-        freshCopyThenReport()
-      ));
-  }
 }

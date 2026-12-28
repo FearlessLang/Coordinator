@@ -29,6 +29,7 @@ import core.E.Literal;
 import core.FearlessException;
 import core.OtherPackages;
 import core.TName;
+import docBuilder.HtmlDocBuilder;
 import main.FrontendLogicMain;
 import main.FrontendLogicMain.TestSource;
 import naiveBackend.BackendTools;
@@ -117,18 +118,16 @@ public interface Coordinator{
     return sb.toString();
   }
   default String runAllMains(Path project, Path stdLibBase, String pkgName) throws InterruptedException{
-    return runMains(Push.of(runData(project, stdLibBase), "-Dapple.awt.application.name="+project.getFileName()), Push.of(project.resolve(outDir), sharedClasspath()), "_"+pkgName+".Main", this::mainEnded);
+    return runMains(Push.of(runData(project, stdLibBase), "-Dapple.awt.application.name="+project.getFileName()), Push.of(project.resolve(outDir), sharedClasspath()), "_"+pkgName+".Main", _ -> {});
   }
-  default void mainEnded(int exitCode){}
-  /// Writes _base.info, _base.jar, _base.html and _base.txt into baseCache; the backend of this Coordinator writes base into out.
-  default void buildBaseCache(Path stdLibBase, Path out, Path baseCache){
+  /// Writes _base.info, _base.jar, _base.html and _base.txt into baseCache; the backend writes base into out.
+  default void buildBaseCache(Path stdLibBase, Path out, Path baseCache, boolean testable){
     Fs.ensureDir(baseCache);
     var o= sourceOracle(stdLibBase, Since.anyTime);
     var other= OtherPackages.empty();
     var rich= SourceOracleWithAutoload.ofBase(o);
-    var capabilities= new CapabilityEnvironment(rich.autoloadedAssets());
-    var core= frontend(Project.base, rich.sources(o.allFiles()), rich.oracle(), other, Map.of(), capabilities, Runnable::run);
-    backend(Project.base, core, rich.oracle(), other, capabilities);
+    var core= frontend(Project.base, rich.sources(o.allFiles()), rich.oracle(), other, Map.of(), out, testable, Runnable::run);
+    backend(new BackendTools(Project.base, core, other, rich.autoloadedAssets(), out, Optional.of(stdLibBase.resolveSibling("rt"))));
     Project.replace(baseCache.resolve("_base.info"), OutputHelper.apiJson(core, "", new MainsInfo(Map.of(), MainsInfo.attenuators(core), List.of(), List.of())));
     for (var x : List.of(".jar", ".html", ".txt")){ Fs.ofV(() -> Fs.move(out.resolve("_base"+x), baseCache.resolve("_base"+x), StandardCopyOption.REPLACE_EXISTING)); }
   }
@@ -143,7 +142,6 @@ public interface Coordinator{
       throw UserError.cacheCorruptedOrCrash(e);
     }
   }
-  default String drawing() throws InterruptedException{ return runMains(List.of("--enable-native-access=ALL-UNNAMED"), sharedClasspath(), "_base.Vk", _ -> {}).strip(); }
   static ChildJvm startMain(Path project, Path base, String main, Optional<Path> input, Map<String,Path> mounts, Map<String,Path> locks, List<String> attenuators, List<String> desk, List<Path> sharedClasspath, Consumer<String> out){
     var jvmArgs= new ArrayList<>(runData(project, base));
     input.ifPresent(i -> jvmArgs.add("-DfearlessInput.file="+PathClassLoader.argOf(i)));
@@ -155,32 +153,25 @@ public interface Coordinator{
     return startProgram(jvmArgs, Push.of(project.resolve(outDir), sharedClasspath), "_"+main.substring(0, main.indexOf('.'))+".Main", out, main);
   }
   String outDir= ".fearless_out";
-  default List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, CapabilityEnvironment capabilities, Consumer<Runnable> writes){
-    try{ return new FrontendLogicMain().of(pkgName, vres, files, other, core -> docs(pkgName, !zipped(files), () -> files, other, core, capabilities, names(pkgName, files, oracle, other, vres), writes)); }
+  default List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, Path out, boolean testable, Consumer<Runnable> writes){
+    try{ return new FrontendLogicMain().of(pkgName, vres, files, other, core -> docs(pkgName, testable, () -> files, other, core, out, names(pkgName, files, oracle, other, vres), writes)); }
     catch (FearlessException e){ throw Report.sourceError(e.render(oracle)); }
   }
   default Function<TName,String> names(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres){
     try{ return new FrontendLogicMain().names(pkgName, vres, files, other); }
     catch (FearlessException e){ throw Report.sourceError(e.render(oracle)); }
   }
-  private List<TestSource> docs(String pkgName, boolean testable, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities, Function<TName,String> names, Consumer<Runnable> writes){
-    var docs= backendTools(pkgName, oracle, other, core, capabilities).docs();
+  private List<TestSource> docs(String pkgName, boolean testable, SourceOracle oracle, OtherPackages other, List<Literal> core, Path out, Function<TName,String> names, Consumer<Runnable> writes){
+    var docs= new HtmlDocBuilder(oracle, other, core, baseCachePath().map(p -> p.resolve("_base.html")), pkgName, out.resolve("_"+pkgName+".html"));
     core.forEach(docs::visitAll);
     return docs.complete(names, testable, writes);
   }
-  default void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
-    new NaiveBackendLogicMain().of(backendTools(pkgName, oracle, other, core, capabilities), sharedClasspath());
-  }
-  default BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-    var unused= Path.of("unused");
-    return BackendTools.of(pkgName, oracle, other, core, unused, baseCachePath(), false, unused, capabilities);
-  }
+  default void backend(BackendTools tools){ new NaiveBackendLogicMain().of(tools, sharedClasspath()); }
   default Path modsPath(){
     var path= JavacTool.reqAppDir(Violation::mustUseLauncher).resolve(JavacTool.deployedModsDirName);
     Fs.ensureDir(path);
     return path;
   }
-  default Path stdLibBase(){ return JavacTool.reqAppDir(Violation::mustUseLauncher).resolve("stdLib").resolve("base"); }
   default Optional<Path> baseCachePath(){ return Optional.empty(); }
   default List<Path> sharedClasspath(){
     return Stream.concat(Stream.of(modsPath()), baseCachePath().stream()).toList();

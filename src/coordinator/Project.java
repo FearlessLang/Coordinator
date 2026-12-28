@@ -23,6 +23,7 @@ import coordinator.Coordinator.ProjectState;
 import core.E.Literal;
 import core.OtherPackages;
 import core.TName;
+import naiveBackend.BackendTools;
 import realSourceOracle.BuildWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
@@ -85,7 +86,7 @@ final class Project{
     var directives= rankMap.getOrDefault(p.name(), Map.of()).entrySet().stream().map(e -> e.getKey()+" "+e.getValue().split(" ")[0]).sorted();
     return Join.of(lower, "", "\n", "")+"\n---\n"+Join.of(directives, "", "\n", "", "");
   }
-  private static Optional<Api> api(Path info){ return OutputHelper.read(info).map(s -> new LimitedJsonParser(s, info).api()); }
+  private static Optional<Api> api(Path info){ return OutputHelper.read(info).map(s -> new LimitedJsonParser(info).api(s)); }
   private static List<Path> infoFiles(Path out){
     if (!Fs.exists(out)){ return List.of(); }
     try (var s= Fs.of(() -> Fs.list(out))){ return s.filter(f -> f.getFileName().toString().matches("_[a-z][a-z0-9_]*\\.info")).sorted().toList(); }
@@ -185,13 +186,12 @@ final class Project{
     var other= other(p);
     var vres= other.virtualizationMap().getOrDefault(p.name(), Map.of());
     var rich= SourceOracleWithAutoload.of(o, "_"+p.name(), c.names(p.name(), p.files(), o, other, vres));
-    var capabilities= new CapabilityEnvironment(rich.autoloadedAssets());
     var writes= new ArrayList<Runnable>();
-    var core= c.frontend(p.name(), rich.sources(p.files()), rich.oracle(), other, vres, capabilities, writes::add);
+    var core= c.frontend(p.name(), rich.sources(p.files()), rich.oracle(), other, vres, out, !Coordinator.zipped(p.files()), writes::add);
     var manifest= MainsInfo.of(core, o, stdLibBase);
     replace(out.resolve(file(p.name(), "info")), OutputHelper.apiJson(core, maps(p), previous.map(manifest::carryChosen).orElse(manifest)));
     writes.forEach(Runnable::run);
-    c.backend(p.name(), core, rich.oracle(), other, capabilities);
+    c.backend(new BackendTools(p.name(), core, other, rich.autoloadedAssets(), out, Optional.empty()));
     waitClockAfter(out, Fs.lastModified(out.resolve(file(p.name(), "jar"))));
     if (!noPathAfterStart(folder)){ throw Report.filesUpdated(name(folder)); }
     Fs.ofV(() -> Fs.delete(unfinished));

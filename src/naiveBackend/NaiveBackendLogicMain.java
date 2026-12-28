@@ -10,13 +10,12 @@ import tools.JavacTool;
 
 public final class NaiveBackendLogicMain{
   public void of(BackendTools tools, List<Path> extraClasspathDirs){
-    var out= tools.rootDir();
+    var out= tools.out();
     var outPath= out.resolve("java_tmp");
     var fix= new Backend(outPath, tools).produceJavaCode();
-    var isBase= tools.pkgName().equals("base");
-    if (isBase){ Fs.copyTreeFlat(tools.rtPath(), outPath); }
+    tools.rt().ifPresent(rt -> Fs.copyTreeFlat(rt, outPath));
     assert foldDistinct(outPath);
-    var post= isBase ? fix.andThen(classes -> Fs.copyTreeFlat(tools.rtPath().resolveSibling("fonts"), classes.resolve("_base"))) : fix;
+    var post= tools.rt().map(rt -> fix.andThen(classes -> Fs.copyTreeFlat(rt.resolveSibling("fonts"), classes.resolve("_base")))).orElse(fix);
     var javacOut= Fs.of(() -> JavacTool.compileTree(outPath, post, out.resolve("_"+tools.pkgName()+".jar"), extraClasspathDirs));
     assert javacOut.isEmpty() : javacOut;
     Fs.rmTree(outPath);//comment out this line to keep the generated .java files for debugging
