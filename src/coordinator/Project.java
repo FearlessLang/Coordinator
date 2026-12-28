@@ -28,6 +28,7 @@ import coordinator.Coordinator.ProjectState;
 import core.E.Literal;
 import core.OtherPackages;
 import core.TName;
+import realSourceOracle.BuildWithZip;
 import realSourceOracle.Since;
 import realSourceOracle.SourceOracleWithAutoload;
 import realSourceOracle.ZipEntry;
@@ -135,7 +136,7 @@ final class Project{
   private static Stream<String> fearPaths(Path folder, Seen s){
     if (Fs.isDirectory(s.path())){ return Stream.of(); }
     if (!s.container()){ return Stream.of(Join.of(s.segments(), "", "/", "")); }
-    try{ return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().map(ZipEntry::fearPath); }
+    try{ return ZipEntry.allEntryPaths(folder, folder.relativize(s.path()), Since.anyTime).stream().filter(e -> !BuildWithZip.isInvisible(e)).map(ZipEntry::fearPath); }
     catch (UserError _){ return Stream.of(); }
   }
   static Packages packages(Path folder, String kind){
