@@ -3667,6 +3667,35 @@ App:Main{s->Debug#(Both.m.str+(MidDirect.m)+(DirectMid.m)+(BothDirect.m)+(Deep.m
 """);
     utils.Err.strCmp("1111112\n", main(root, List.of()));
   }
+  @Test void aConcreteMethodIsInheritedNextToAnotherOneThatImplementsTheSameAbstractMethod(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Void as Void;
+use base.Debug as Debug;
+A: { .m: Void; }
+B: { .m: Void -> Debug#"B" }
+D: A, B { }
+O: A, B { .m -> Debug#"O" }
+L: D, O { }
+K: L { .n: Void -> this.m }
+Three: { #(a: Void, b: Void, c: Void): Void -> Void }
+App: Main { s -> Three#(D.m, L.m, K.n) }
+""");
+    utils.Err.strCmp("B\nO\nO\n", main(root, List.of()));
+  }
+  @Test void aLiteralWithNoSupertypeGoesThroughAGenericMethod(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Void as Void;
+use base.Debug as Debug;
+P: { .z: Void -> Debug#"z" }
+Id: { #[T](x: T): T -> x }
+Skip: { #(a: Void, b: Void): Void -> Void }
+Go: { .go(p: iso P): Void -> {'self .foo: Void -> Skip#(p.z, Id#(self).bar); .bar: Void -> Debug#"bar" }.foo }
+App: Main { s -> Go.go(iso P) }
+""");
+    utils.Err.strCmp("z\nbar\n", main(root, List.of()));
+  }
   @Test void anAbstractTypeInheritsTheNameOfTwoNamedSupertypes(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
