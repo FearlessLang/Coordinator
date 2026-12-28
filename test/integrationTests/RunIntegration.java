@@ -1846,6 +1846,34 @@ hello
 """);
     coordinator(root).main(root, stLib);
   }
+  @Test void aPackageInsideAFolderOrAZipReadsItsAutoloadedAssets(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+hello.fearless
+iii
+
+jjj
+libs/_folder_kit/_rank_app.fear
+iii
+use base.Main as Main;
+InFolder:Main{s->base.Debug#(Note.readStr(s.assetRead, base.StrCleaners.utf8))}
+jjj
+libs/_folder_kit/note.txt
+iii
+note in a folder
+jjj
+text_kit.zip/_text_kit/_rank_app.fear
+iii
+use base.Main as Main;
+InZip:Main{s->base.Debug#(Note.readStr(s.assetRead, base.StrCleaners.utf8))}
+jjj
+text_kit.zip/_text_kit/note.txt
+iii
+note in a zip
+""");
+    utils.Err.strCmp("note in a folder\nnote in a zip\n", main(root, List.of()));
+  }
   // TxtFile/ImageFile are ordinary public types: any Fearless type can implement one and
   // override .path/.diskPath/.zipSteps/.zipEntry/.originalFileName with whatever literal it
   // likes. A forged implementer that copies a real asset's .path but points .diskPath at a file
