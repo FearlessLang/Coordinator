@@ -1738,6 +1738,58 @@ boom
 boom
 """, coordinator(root).main(root, stLib));
   }
+  @Test void aRememberedFailureStaysTheSameAfterTheCleanersOfTwoFilesThrowIt(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_col/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Block as Block;
+use base.Debug as Debug;
+use base.Str as Str;
+use base.Nat as Nat;
+use base.Info as Info;
+use base.Error as Error;
+use base.Try as Try;
+use base.Cache as Cache;
+use base.CacheF as CacheF;
+use base.System as System;
+use base.TxtFile as TxtFile;
+use base.StrFixer as StrFixer;
+use base.StrCleaners as StrCleaners;
+Letter: CacheF[Nat,Str]{ n -> n.get == 233 ? { .then -> "e"; .else -> Error.msg("no letter for "+(n.get.str)) } }
+LetterOf: { #(n: Nat): Str -> Cache#(n.norm, Letter) }
+Letters: StrFixer{ _, _, _, rejectedValue -> LetterOf#rejectedValue }
+Failure: { #(n: Nat): Info -> Try#{LetterOf#n}.run{ .ok s -> s.info; .info i -> i } }
+Read: { #(s: mut System, f: TxtFile): Info -> Try#(s.iso.close, {t -> Block#
+  .openIso r = t
+  .return{ f.readStr(r.assetRead, StrCleaners.utf8OrElse{Letters}) }
+  }).run{ .ok text -> text.info; .info i -> i } }
+Hello: Main{s -> Block#
+  .do{ Debug#(Failure#8364) }
+  .do{ Debug#(Read#(s, First)) }
+  .do{ Debug#(Read#(s, Second)) }
+  .do{ Debug#(Failure#8364) }
+  .done
+  }
+jjj
+_col/first.txt
+iii
+ab\u20AC
+jjj
+_col/second.txt
+iii
+abc
+d\u20AC
+""");
+    utils.Err.strCmp("""
+"no letter for 8364"
+{"col":"5","line":"1","msg":"no letter for 8364"}
+{"col":"4","line":"2","msg":"no letter for 8364"}
+"no letter for 8364"
+""", main(root, List.of()));
+  }
   @Test void aSingletonRunsAZeroArgumentMethodAtEveryCall(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
