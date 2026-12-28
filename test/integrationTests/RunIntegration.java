@@ -2378,6 +2378,49 @@ three
 [notes3.txt]
 """, main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
   }
+  @Test void aDeleteOfAFolderThatCanNotBeEmptiedDoesNotStopTheNextWrites(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as Lists;
+Diary: base.DataEdit{}
+App: Main{ sys -> Block#
+  .let[base.Str] r= {sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).delete(Lists#("photos"))}).run{.ok _ -> ""; .info _ -> ""}}
+  .do{ sys.out.println(r+"after the delete") }
+  .do{ sys.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("today.txt"), "sunny") }
+  .return{ sys.out.println(sys.sync.edit(Diary).read(Lists#("today.txt")).readStr(base.StrCleaners.utf8)) }
+  }
+""");
+    var diary= tmp.resolve("diary");
+    var photo= diary.resolve("photos").resolve("a.txt");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    Fs.writeUtf8(photo, "a");
+    assertTrue((Fs.isWindows() ? photo : photo.getParent()).toFile().setReadOnly());
+    utils.Err.strCmp("after the delete\nsunny\n", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+  }
+  @Test void aWrittenNameThatTheShapeRulesRefuseIsRefused(@TempDir Path tmp){
+    var name= "a".repeat(192);
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Lists as Lists;
+Diary: base.DataEdit{}
+App: Main{ sys -> sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("NAME.txt"), "sunny")}).run{.ok _ -> "written"; .info _ -> "refused"}) }
+""".replace("NAME", name));
+    var diary= tmp.resolve("diary");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    coordinator(diary).compile(diary, stLib, "data");
+    var out= main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary)));
+    coordinator(diary).compile(diary, stLib, "data");
+    utils.Err.strCmp("refused\n", out);
+  }
+  @Test void aDataProjectIsWellShapedAfterAMainEndedDuringAnEdit(@TempDir Path tmp){
+    var diary= tmp.resolve("diary");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    Fs.ensureDir(diary.resolve(".00000000-0000-0000-0000-000000000000.tmp"));
+    var c= coordinator(diary);
+    c.compile(diary, stLib, "data");
+    assertEquals(Coordinator.ProjectState.upToDate, c.state(diary, "data"));
+  }
   static String row(BufferedImage png, int y){ return Join.of(IntStream.range(0, png.getWidth()).mapToObj(x -> "%08x".formatted(png.getRGB(x, y))).toList(), "", " ", ""); }
   static List<Integer> reds(BufferedImage png, int y){ return IntStream.range(0, png.getWidth()).mapToObj(x -> png.getRGB(x, y)>>16 & 255).toList(); }
   static byte[] jpegWith(int w, int h, IntBinaryOperator rgb, int marker, byte[] segment) throws IOException{
