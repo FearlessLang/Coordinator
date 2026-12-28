@@ -1860,7 +1860,7 @@ REAL ASSET CONTENT
   static Path zipped(Path folder, Path to, String name) throws IOException{
     Fs.ensureDir(to);
     try (var out= new java.util.zip.ZipOutputStream(Files.newOutputStream(to.resolve(name)))){
-      for (var f : Fs.walk(folder, s -> s.filter(p -> Fs.isRegularFile(p) && !folder.relativize(p).toString().startsWith(".")).sorted().toList())){
+      for (var f : Fs.walk(folder, s -> s.filter(Fs::isRegularFile).sorted().toList())){
         out.putNextEntry(new java.util.zip.ZipEntry(folder.relativize(f).toString().replace('\\', '/')));
         out.write(Fs.readAllBytes(f));
         out.closeEntry();
@@ -1893,6 +1893,10 @@ Calc:{
   @Test void aZippedProjectCompilesAsTheSameProjectInAFolder(@TempDir Path tmp) throws Exception{
     var folder= claimsProject(tmp, """
 Foo:Main, Shortcut[IconsFoo]{s->base.Debug#(`foo`)}
+jjj
+.old/_gone/_rank_app.fear
+iii
+Gone:{}
 """);
     var root= zipped(folder, tmp.resolve("zipped"), "My App (1).zip");
     Fs.writeUtf8(root.resolve(".out").resolve("logs").resolve("_base").resolve("log.log"), "");
@@ -3029,6 +3033,24 @@ iii
 Lib:{}
 """);
     assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("p", "q")), coordinator(root).packages(root, "code"));
+  }
+  @Test void aHiddenFolderInAZipFileHoldsNoPackage(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+app.fearless
+iii
+
+jjj
+lib.zip/_q/_rank_core.fear
+iii
+Lib:{}
+jjj
+lib.zip/.old/_gone/_rank_core.fear
+iii
+Gone:{}
+""");
+    assertEquals(new Coordinator.Packages(Coordinator.ProjectState.notCompiled, List.of(), List.of("q")), coordinator(root).packages(root, "code"));
   }
   @Test void aFileNamedAsAZipFileThatIsNotAZipFileHoldsNoPackage(@TempDir Path tmp){
     var root= tmp.resolve("root");

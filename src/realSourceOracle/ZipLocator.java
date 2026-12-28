@@ -8,8 +8,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -34,12 +32,6 @@ import utils.Bug;
 import utils.Range;
 
 public final class ZipLocator{
-  public static Optional<Path> zippedProject(Path folder){
-    try (var s= Fs.of(() -> Files.list(folder))){
-      return Optional.of(s.filter(p -> !p.getFileName().toString().startsWith(".")).toList()).filter(v -> v.size() == 1).map(List::getFirst)
-        .filter(p -> p.getFileName().toString().endsWith(".zip") && Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS));
-    }
-  }
   public static List<String> listedNames(Path zip){
     if (Fs.of(() -> Fs.size(zip)) > maxBytes){ return List.of(); }
     var bytes= Fs.of(() -> Fs.readAllBytes(zip));

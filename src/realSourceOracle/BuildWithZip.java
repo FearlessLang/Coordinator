@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import java.io.UncheckedIOException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -29,6 +30,14 @@ public final class BuildWithZip{
   public static boolean isInvisible(RefParent r){
     return AutoloadHandler.components(r.fearPath()).stream().anyMatch(s -> s.startsWith("."));
   }
+  public static Optional<Path> zippedProject(Path folder){
+    List<Path> visible;
+    try (var s= Fs.of(() -> Files.list(folder))){ visible = s.filter(p -> !p.getFileName().toString().startsWith(".")).toList(); }
+    if (visible.size() != 1){ return Optional.empty(); }
+    var only= visible.getFirst();
+    var isZip= only.getFileName().toString().endsWith(".zip") && Files.isRegularFile(only, LinkOption.NOFOLLOW_LINKS);
+    return isZip ? Optional.of(only) : Optional.empty();
+  }
   private final Path root;
   private final Since since;
   private final ArrayList<Ref> visibleFiles= new ArrayList<>();
@@ -45,7 +54,7 @@ public final class BuildWithZip{
       if (e.getCause() instanceof FileSystemException f && f.getFile().endsWith(".")){ checkFolderName(Path.of(f.getFile())); }
       throw e;
     }
-    var zip= ZipLocator.zippedProject(root);
+    var zip= zippedProject(root);
     Fs.walkV(root, s -> s
       .filter(p -> !p.equals(root) && !zip.equals(Optional.of(p)))
       .filter(p -> !Fs.isDirectory(p))
