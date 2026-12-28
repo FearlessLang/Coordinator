@@ -32,12 +32,6 @@ import utils.Bug;
 import utils.Range;
 
 public final class ZipLocator{
-  public static List<String> listedNames(Path zip){
-    if (Fs.of(() -> Fs.size(zip)) > maxBytes){ return List.of(); }
-    var bytes= Fs.of(() -> Fs.readAllBytes(zip));
-    try{ return central(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)).stream().map(Head::name).toList(); }
-    catch (IllegalArgumentException|IndexOutOfBoundsException|ArithmeticException _){ return List.of(); }
-  }
   private static Map<String,byte[]> readHere(Path diskZip, List<String> steps, byte[] bytes){
     try{ return readZip(diskZip, steps, bytes); }
     catch (UncheckedIOException e){
