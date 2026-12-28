@@ -1129,7 +1129,7 @@ zeroMemo
     m.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
     m.getMainAttributes().putValue("Premain-Class", GuiProbe.class.getName());
     try (var out= new JarOutputStream(Files.newOutputStream(jar), m)){
-      for (var c : List.of(GuiProbe.class, GuiProbe.Step.class)){
+      for (var c : List.of(GuiProbe.class, GuiProbe.Step.class, GuiProbe.Ready.class)){
         var name= c.getName().replace('.', '/')+".class";
         out.putNextEntry(new ZipEntry(name));
         try (var in= c.getClassLoader().getResourceAsStream(name)){ in.transferTo(out); }
@@ -2806,6 +2806,30 @@ Shown: Main{sys -> Block#
     managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=tiles"), "Nothing:{}\n");
     var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> l.startsWith("Packages ")).map(l -> l+"\n").collect(Collectors.joining());
     utils.Err.strCmp("Packages Name(a)\nPackages Name(b)\n", asked);
+  }
+  @Test void theOutputThatAPersonScrolledStaysWhereItIsWhenAMainOfAnotherProjectEnds(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    var b= infoMsg("Str:\""+tmp.resolve("b")+"\"");
+    Map.of(
+      "metadata", "["+Stream.of(a, b).map(p -> "{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "names", "{\"available\":{\"a\":"+a+",\"b\":"+b+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  out.print("\\0Applied\\n\\0");
+  if (args[1].equals("Follow Name(a)")){ for (int i= 1; i <= 100; i += 1){ out.print("line "+i+"\\n"); } }
+  if (args[1].equals("Follow Name(b)")){
+    while (Files.exists(tmp) && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+    out.print("\\0Terminated\\n\\0");
+  }
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=scrolled"), "Nothing:{}\n");
+    var title= "The virtual pixels of the output of a that are above its view, after a scroll to its start and the end of a main of b:\n";
+    utils.Err.strCmp(title+"0", title+out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l.substring("GuiProbe ".length())).collect(Collectors.joining("\n")));
   }
   @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
     var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");

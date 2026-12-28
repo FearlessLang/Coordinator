@@ -43,6 +43,7 @@ public final class GuiProbe{
       var frame= frame();
       if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("tabs")){ tabs(frame); }
+      else if (mode.equals("scrolled")){ scrolled(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("ends")){ ends(); }
       else if (mode.equals("pointer")){ pointer(frame); }
       else if (mode.equals("hold")){ dragLeft(frame, 40); }
@@ -87,6 +88,37 @@ public final class GuiProbe{
     click(frame, "b: idle");
     Files.createFile(tmp.resolve("go"));
     drained(frame);
+  }
+  static void scrolled(Object frame, Path tmp) throws Exception{
+    click(frame, "a: code");
+    outputWhen(frame, a -> {
+      var ready= !(boolean) get(frame, "layoutDirty") && ((StringBuilder) get(a, "buf")).toString().endsWith("line 100\n");
+      if (ready){ method(a, "scrollTo", int.class, int.class).invoke(a, 0, 0); }
+      return ready;
+    });
+    Files.createFile(tmp.resolve("go"));
+    while (Files.readAllLines(tmp.resolve("log.txt")).stream().filter("Packages Name(a)"::equals).count() < 2){ Thread.sleep(20); }
+    drained(frame);
+    outputWhen(frame, a -> {
+      if ((boolean) get(frame, "layoutDirty")){ return false; }
+      System.out.println("GuiProbe "+get(a, "scrollY"));
+      return true;
+    });
+  }
+  interface Ready{ boolean test(Object area) throws ReflectiveOperationException; }
+  static void outputWhen(Object frame, Ready r) throws Exception{
+    var done= new boolean[1];
+    while (!done[0]){
+      Thread.sleep(20);
+      EventQueue.invokeAndWait(() -> {
+        try{
+          var areas= new ArrayList<Object>();
+          edits(get(frame, "top"), areas);
+          done[0] = !areas.isEmpty() && r.test(areas.getFirst());
+        }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+    }
   }
   static void drained(Object frame) throws Exception{
     var done= new CountDownLatch(1);
