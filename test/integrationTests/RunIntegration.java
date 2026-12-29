@@ -2798,6 +2798,7 @@ A: Main{sys -> Block#
     Fs.writeUtf8(zips.resolve("data.fearless"), "");
     Fs.write(zips.resolve("full.zip"), zip);
     Fs.write(zips.resolve("data.zip"), new String(zip, ISO_8859_1).replace(dos, "dosX.txt").replace("caf\u00C3\u00A9.txt", "cafXX.txt").getBytes(ISO_8859_1));
+    Files.createLink(tmp.resolve("again.zip"), zips.resolve("full.zip"));
     var data= Fs.readAllBytes(zips.resolve("data.zip"));
     var files= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf.dataEdit";
     var root= unitTestsProject(tmp, """
@@ -2815,6 +2816,7 @@ A: Main{sys -> Block#
 """.formatted(files, "base.FsPaths.fromStr `Str:\""+zips.resolve("full.zip")+"\"`"));
     utils.Err.strCmp("end\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
     var newFull= Fs.readAllBytes(zips.resolve("full.zip"));
+    assertArrayEquals(newFull, Fs.readAllBytes(tmp.resolve("again.zip")));
     for (var n : List.of("in/run.sh", dos, "caf\u00C3\u00A9.txt")){ assertEquals(raw(zip, n), raw(newFull, n)); }
     var newData= Fs.readAllBytes(zips.resolve("data.zip"));
     for (var n : List.of("in/run.sh", "dosX.txt", "cafXX.txt")){ assertEquals(raw(data, n), raw(newData, n)); }
@@ -2843,6 +2845,7 @@ use base.Block as Block;
 Zips: base.DataRead{}
 A: Main{sys -> Block#
   .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "a.txt").size) }
+  .do{ sys.%1$s.dataRead.list(%2$s).flow.map(sys.iso, {t, p -> (p.str.split ":").get 0 + " " + (t.%1$s.dataRead.readBytes(p).size) }).list.flow.for{l -> sys.out.println l} }
   .do{ sys.%1$s.dataEdit.writeBytes(%2$s, "", "new.txt", "new".u.utf8) }
   .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "new.txt").size) }
   .return{ sys.try#(sys.iso.close, {t -> Block#
@@ -2851,7 +2854,7 @@ A: Main{sys -> Block#
     }).run{ .ok n -> sys.out.println n; .info i -> sys.out.println "a data project refuses it" } }
   }
 """.formatted(files, path));
-    utils.Err.strCmp("16\n3\na data project refuses it\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
+    utils.Err.strCmp("16\nBase16 19\nBase16 19\nStr 16\nUStr 20\n3\na data project refuses it\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
     var after= Fs.readAllBytes(zips.resolve("odd.zip"));
     var names= tools.ZipList.heads(tools.ZipList.marked(after, _ -> false), ISO_8859_1).orElseThrow().keySet();
     assertEquals(List.of("a.txt", dos, wrong, utf8, "new.txt"), List.copyOf(names));
