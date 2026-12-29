@@ -2712,18 +2712,17 @@ Terminate Name(hello)
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
   }
-  @Test void theInfoOfAPathHoldsOnlyCharactersOfStrWhateverTheNameOfTheGroup(@TempDir Path tmp){
+  @Test void theInfoOfAPathWritesTheNameOfTheGroupAsFsPathWritesAPath(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.Block as Block;
 use base.FsPaths as FsPaths;
 A: Main{sys -> Block#
   .let info= { sys.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.info(FsPaths.fromStr `Str:"%s"`) }
-  .let group= { info.getMap.opt "group" .match{.some g -> g.getMsg; .empty -> "no group"} }
-  .return{ sys.out.println(group.u.isStr.str) }
+  .return{ sys.out.println(info.getMap.opt "group" .match{.some g -> g.getMsg; .empty -> "no group"}) }
   }
 """.formatted(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux", Fs.isWindows() ? "C:\\" : "/"));
-    utils.Err.strCmp("True\n", main(root, everyGroupNamed(tmp, "Dom\u00E4nen-Benutzer")));
+    utils.Err.strCmp(Fs.isWindows() ? "no group\n" : "UStr:\"Dom\".u\"00E4\"+(\"nen-Benutzer\".u)\n", main(root, everyGroupNamed(tmp, "Dom\u00E4nen-Benutzer")));
   }
   static List<String> everyGroupNamed(Path tmp, String name){
     if (Fs.isWindows()){ return List.of(); }
