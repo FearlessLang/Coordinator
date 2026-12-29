@@ -1655,6 +1655,30 @@ Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg
     assertEquals(List.of(1L, 1L), logs.stream().map(l -> Fs.readUtf8(l).lines().filter(t -> t.endsWith(" child")).count()).toList());
     assertEquals(List.of(), logs.stream().map(l -> l.getFileName().toString()).filter("log.log"::equals).toList());
   }
+  @Test void aProgramThatDoesNotLogLeavesTheLogOfAnInterruptedRunForTheNextProgramThatLogs(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    var program= """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Block as Block;
+use base.FileLog as FileLog;
+PkgLog: FileLog{}
+Quiet: Main{ sys -> Block#(PkgLog, BODY) }
+""";
+    var logs= root.resolve(".out").resolve("logs").resolve("_p");
+    Fs.writeUtf8(logs.resolve("pkg_log.log"), "killed\n");
+    FsDsl.materialize(root, program.replace("BODY", "sys.out.println \"quiet\""));
+    utils.Err.strCmp("quiet\n", coordinator(root).main(root, stLib));
+    assertEquals("killed\n", Fs.readUtf8(logs.resolve("pkg_log.log")));
+    FsDsl.materialize(root, program.replace("BODY", "PkgLog.log \"now\""));
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    var texts= Fs.walk(logs, s -> s.filter(Fs::isRegularFile).sorted().map(Fs::readUtf8).toList());
+    assertEquals(2, texts.size());
+    utils.Err.strCmp("killed\n\n[###] interrupted here\n", texts.getFirst());
+    utils.Err.strCmp("[###] now\n", texts.getLast());
+  }
   @Test void anUncaughtErrorShowsAnInfoThatIsNotAMsg(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
