@@ -2798,6 +2798,7 @@ A: Main{sys -> Block#
     Fs.writeUtf8(zips.resolve("data.fearless"), "");
     Fs.write(zips.resolve("full.zip"), zip);
     Fs.write(zips.resolve("data.zip"), new String(zip, ISO_8859_1).replace(dos, "dosX.txt").replace("caf\u00C3\u00A9.txt", "cafXX.txt").getBytes(ISO_8859_1));
+    Files.createLink(tmp.resolve("again.zip"), zips.resolve("full.zip"));
     var data= Fs.readAllBytes(zips.resolve("data.zip"));
     var files= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf.dataEdit";
     var root= unitTestsProject(tmp, """
@@ -2815,6 +2816,7 @@ A: Main{sys -> Block#
 """.formatted(files, "base.FsPaths.fromStr `Str:\""+zips.resolve("full.zip")+"\"`"));
     utils.Err.strCmp("end\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
     var newFull= Fs.readAllBytes(zips.resolve("full.zip"));
+    assertArrayEquals(newFull, Fs.readAllBytes(tmp.resolve("again.zip")));
     for (var n : List.of("in/run.sh", dos, "caf\u00C3\u00A9.txt")){ assertEquals(raw(zip, n), raw(newFull, n)); }
     var newData= Fs.readAllBytes(zips.resolve("data.zip"));
     for (var n : List.of("in/run.sh", "dosX.txt", "cafXX.txt")){ assertEquals(raw(data, n), raw(newData, n)); }
