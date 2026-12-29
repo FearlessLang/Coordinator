@@ -46,6 +46,7 @@ public final class GuiProbe{
       else if (mode.equals("tabs")){ tabs(frame); }
       else if (mode.equals("scrolled")){ scrolled(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("ends")){ ends(); }
+      else if (mode.equals("compiles")){ compiles(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("pointer")){ pointer(frame); }
       else if (mode.equals("hold")){ dragLeft(frame, 40); }
       else if (mode.equals("flick")){ dragLeft(frame, 0); }
@@ -91,6 +92,14 @@ public final class GuiProbe{
     click(frame, "b: idle");
     Files.createFile(tmp.resolve("go"));
     drained(frame);
+  }
+  static void compiles(Object frame, Path tmp) throws Exception{
+    click(frame, "a: code, busy");
+    click(frame, "a: code, busy, compiling");
+    System.out.println("GuiProbe compiling");
+    Files.createFile(tmp.resolve("go"));
+    click(frame, "a: code, changed since the last compile");
+    System.out.println("GuiProbe ended");
   }
   static void scrolled(Object frame, Path tmp) throws Exception{
     click(frame, "a: code");
