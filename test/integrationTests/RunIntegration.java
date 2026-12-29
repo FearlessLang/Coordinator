@@ -1212,7 +1212,7 @@ zeroMemo
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "caret")));
   }
   @Test void aPressWhereTheCaretOfAnOffsetIsDrawnLeavesTheCaretThereAlsoInALineOfTwoDirections(@TempDir Path tmp) throws IOException{
-    assertEquals(List.of(), probe(tmp, "testGuiHebrewDigits", "presses"));
+    assertEquals(List.of("each offset is pressed"), probe(tmp, "testGuiHebrewDigits", "presses"));
   }
   void compileOk(String name){ var project= freshIntegrationRoot(name); compile(coordinator(project), project); }
   @Test void theInteractiveProjectsStillCompile(){
