@@ -192,6 +192,7 @@ public final class GuiProbe{
       int far= Math.abs(((Rectangle) method(a, "caretRect").invoke(a)).x - drawn.x);
       if (far > 1){ System.out.println("GuiProbe a press on the caret of offset "+i+" moves the caret to offset "+get(a, "caret")+", "+far+" virtual pixels away"); }
     }
+    System.out.println("GuiProbe each offset is pressed");
   }
   static void caret(Object frame) throws ReflectiveOperationException{
     var areas= new ArrayList<Object>();
