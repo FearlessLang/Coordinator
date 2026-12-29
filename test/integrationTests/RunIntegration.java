@@ -521,7 +521,7 @@ starter ends
 use base.Main as Main;
 use base.SystemAttenuator as SystemAttenuator;
 Made: { #: SystemAttenuator -> {u -> base.NoManager#u} }
-App: Main { s -> s.out.println(s.try#(s.iso.close, {t -> t.manager}).run{.ok _ -> "ok"; .info i -> (i.getMap.get "info").getMsg}) }
+App: Main { s -> s.out.println(s.try#(s.iso.self, {t -> t.manager}).run{.ok _ -> "ok"; .info i -> (i.getMap.get "info").getMsg}) }
 """);
     compile(coordinator(root), root);
     var name= OneOr.of("Expected one attenuator in p", mains(coordinator(root), root).attenuators().stream().filter(n -> n.startsWith("p.")));
@@ -1875,7 +1875,7 @@ Letter: CacheF[Nat,Str]{ n -> n.get == 233 ? { .then -> "e"; .else -> Error.msg(
 LetterOf: { #(n: Nat): Str -> Cache#(n.norm, Letter) }
 Letters: StrFixer{ _, _, _, rejectedValue -> LetterOf#rejectedValue }
 Failure: { #(n: Nat): Info -> Try#{LetterOf#n}.run{ .ok s -> s.info; .info i -> i } }
-Read: { #(s: mut System, f: TxtFile): Info -> Try#(s.iso.close, {t -> Block#
+Read: { #(s: mut System, f: TxtFile): Info -> Try#(s.iso.self, {t -> Block#
   .openIso r = t
   .return{ f.readStr(r.assetRead, StrCleaners.utf8OrElse{Letters}) }
   }).run{ .ok text -> text.info; .info i -> i } }
@@ -2508,8 +2508,8 @@ use base.Block as Block;
 use base.Lists as Lists;
 Diary: base.DataEdit{}
 App: Main{ sys -> Block#
-  .do{ sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).delete(Lists#("photos"))}).run{.ok _ -> "deleted"; .info i -> (i.getMap.get "info").getMsg}) }
-  .do{ sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("today.txt"), "sunny")}).run{.ok _ -> "written"; .info i -> (i.getMap.get "info").getMsg}) }
+  .do{ sys.out.println(sys.try#(sys.iso.self, {t -> t.sync.edit(Diary).delete(Lists#("photos"))}).run{.ok _ -> "deleted"; .info i -> (i.getMap.get "info").getMsg}) }
+  .do{ sys.out.println(sys.try#(sys.iso.self, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("today.txt"), "sunny")}).run{.ok _ -> "written"; .info i -> (i.getMap.get "info").getMsg}) }
   .done
   }
 """);
@@ -2557,7 +2557,7 @@ How to fix
 use base.Main as Main;
 use base.Lists as Lists;
 Diary: base.DataEdit{}
-App: Main{ sys -> sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("NAME.txt"), "sunny")}).run{.ok _ -> "written"; .info _ -> "refused"}) }
+App: Main{ sys -> sys.out.println(sys.try#(sys.iso.self, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("NAME.txt"), "sunny")}).run{.ok _ -> "written"; .info _ -> "refused"}) }
 """.replace("NAME", name));
     var diary= tmp.resolve("diary");
     Fs.writeUtf8(diary.resolve("diary.fearless"), "");
@@ -2798,7 +2798,7 @@ use base.Main as Main;
 use base.Block as Block;
 use base.Void as Void;
 Zips: base.DataRead{}
-Show: { #(sys: mut base.System, f: mut base.F[iso base.System, base.Nat]): Void -> sys.try#(sys.iso.close, f).run{
+Show: { #(sys: mut base.System, f: mut base.F[iso base.System, base.Nat]): Void -> sys.try#(sys.iso.self, f).run{
   .ok n -> sys.out.println("read "+(n.str)); .info i -> sys.out.println "refused"
   } }
 Read: { #(sys: mut base.System, name: base.Str): Void -> Block#
@@ -2892,7 +2892,7 @@ use base.Void as Void;
 P: { #(name: base.Str): base.FsPath -> base.FsPaths.fromStr(`%2$s`+name+`"`) }
 A: Main{sys -> Block#
   .do{ sys.%1$s.move(P#"link", P#"new/moved") }
-  .return{ sys.try#(sys.iso.close, {t -> Block#
+  .return{ sys.try#(sys.iso.self, {t -> Block#
     .openIso u = t
     .return{ u.%1$s.move(P#"one", P#"two") }
     }).run{ .ok _ -> sys.out.println "replaced"; .info i -> sys.out.println "refused" } }
@@ -2968,7 +2968,7 @@ A: Main{sys -> Block#
   .do{ sys.%1$s.dataRead.list(%2$s"`).flow.map(sys.iso, {t, p -> (p.str.split ":").get 0 + " " + (t.%1$s.dataRead.readBytes(p).size) }).list.flow.for{l -> sys.out.println l} }
   .do{ sys.%1$s.dataEdit.writeBytes(%2$s//new.txt"`, "new".u.utf8) }
   .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s//new.txt"`).size) }
-  .return{ sys.try#(sys.iso.close, {t -> Block#
+  .return{ sys.try#(sys.iso.self, {t -> Block#
     .openIso u = t
     .return{ u.sync.read(Zips).read(base.Lists#("odd", "a.txt")).readBytes.size }
     }).run{ .ok n -> sys.out.println n; .info i -> sys.out.println "a data project refuses it" } }
@@ -3039,7 +3039,7 @@ A: Main{sys -> Block#
     utils.Err.strCmp("before\n", afterAppliedManager(tmp, """
 A: Main{sys -> Block#
   .do{ sys.out.println "before" }
-  .do{ sys.try#(sys.iso.close, {s -> s.manager.quit}).run{
+  .do{ sys.try#(sys.iso.self, {s -> s.manager.quit}).run{
     .ok _ -> sys.out.println "quit returned";
     .info _ -> sys.out.println "quit caught";
     }}
