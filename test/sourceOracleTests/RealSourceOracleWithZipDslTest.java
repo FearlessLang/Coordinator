@@ -1903,8 +1903,6 @@ iii
 IconsConflict: ImageFile{
   .path: Str -> "fear:/_base/icons/conflict.png";
   .diskPath: Str -> "icons/conflict.png";
-  .zipSteps: Str -> "";
-  .zipEntry: Str -> "";
   .originalFileName: Str -> "conflict.png";
 }
 """, res.newRefs().getFirst().loadString());
@@ -1950,9 +1948,35 @@ iii
 """);
     var res= SourceOracleWithAutoload.of(new RealSourceOracleWithZip(root), "_pkg", TName::s);
     utils.Err.strCmp("""
-IconsFoo Triple[diskPath=_pkg/icons/foo.png, zipSteps=, zipEntry=]
-Notes Triple[diskPath=_pkg/notes.txt, zipSteps=, zipEntry=]
-ZInBar Triple[diskPath=_pkg/z.zip, zipSteps=, zipEntry=in/bar.png]
+IconsFoo _pkg/icons/foo.png
+Notes _pkg/notes.txt
+ZInBar _pkg/z.zip//in/bar.png
+""", Join.of(res.autoloadedAssets().entrySet().stream().map(e -> e.getKey()+" "+e.getValue()), "", "\n", "\n", ""));
+  }
+  @Test void okAssetAutoloadOfAZippedProject(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+hello.zip/hello.fearless
+iii
+
+jjj
+hello.zip/_pkg/a.fear
+iii
+A
+jjj
+hello.zip/_pkg/icons/foo.png
+iii
+1
+jjj
+hello.zip/_pkg/y.zip/z.zip/in/bar.png
+iii
+2
+""");
+    var res= SourceOracleWithAutoload.of(new RealSourceOracleWithZip(root), "_pkg", TName::s);
+    utils.Err.strCmp("""
+IconsFoo .//_pkg/icons/foo.png
+YZInBar .//_pkg/y.zip//z.zip//in/bar.png
 """, Join.of(res.autoloadedAssets().entrySet().stream().map(e -> e.getKey()+" "+e.getValue()), "", "\n", "\n", ""));
   }
   @Test void okSvgAutoload(@TempDir Path tmp){
@@ -1973,8 +1997,6 @@ iii
 IconsFooBar: base.SvgFile{
   .path: base.Str -> "fear:/_pkg/icons/foo_bar.svg";
   .diskPath: base.Str -> "_pkg/icons/foo_bar.svg";
-  .zipSteps: base.Str -> "";
-  .zipEntry: base.Str -> "";
   .originalFileName: base.Str -> "foo_bar.svg";
 }
 """, res.newRefs().getFirst().loadString());
@@ -2025,11 +2047,11 @@ iii
     Fs.ofV(() -> Fs.setLastModifiedTime(std.resolve("icons/conflict.png"), FileTime.fromMillis(System.currentTimeMillis()+3_600_000)));
     Function<String,String> asset= n -> ""+SourceOracleWithAutoload.imageAsset(src, std, new TName(n, 0, Pos.unknown));
     utils.Err.strCmp("""
-Optional[Triple[diskPath=_a/icons/foo.png, zipSteps=, zipEntry=]]
-Optional[Triple[diskPath=_b/x.zip, zipSteps=y.zip, zipEntry=bar.png]]
-Optional[Triple[diskPath=icons/conflict.png, zipSteps=, zipEntry=]]
-Optional[Triple[diskPath=icons/animal/kiwi_sleeping.svg, zipSteps=, zipEntry=]]
-Optional[Triple[diskPath=icons/animal_kiwi/big.jpg, zipSteps=, zipEntry=]]
+Optional[_a/icons/foo.png]
+Optional[_b/x.zip//y.zip//bar.png]
+Optional[icons/conflict.png]
+Optional[icons/animal/kiwi_sleeping.svg]
+Optional[icons/animal_kiwi/big.jpg]
 Optional.empty
 Optional.empty
 Optional.empty

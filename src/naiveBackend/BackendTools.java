@@ -7,6 +7,5 @@ import java.util.Optional;
 
 import core.E.Literal;
 import core.OtherPackages;
-import realSourceOracle.SourceOracleWithAutoload.Triple;
 
-public record BackendTools(String pkgName, List<Literal> decs, OtherPackages other, Map<String,Triple> autoloadedAssets, Path out, Optional<Path> rt){}
+public record BackendTools(String pkgName, List<Literal> decs, OtherPackages other, Map<String,String> autoloadedAssets, Path out, Optional<Path> rt){}

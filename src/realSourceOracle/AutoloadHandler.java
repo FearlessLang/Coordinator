@@ -13,9 +13,10 @@ import tools.SourceOracle;
 import userMessages.Report;
 import utils.Bug;
 import utils.Join;
+import utils.Push;
 
 public record AutoloadHandler(Predicate<String> matches, TName baseType){
-  String generate(SourceOracleWithAutoload.Triple t, String pkgName, String path, String type, Function<TName,String> names){
+  String generate(String diskPath, String pkgName, String path, String type, Function<TName,String> names){
     var str= names.apply(LiteralDeclarations.baseStr);
     var all= components(path);
     var folders= all.subList(all.indexOf(pkgName)+1, all.size()-1);
@@ -23,15 +24,14 @@ public record AutoloadHandler(Predicate<String> matches, TName baseType){
     var group= standard ? "" : "//@Group \""+folders.getLast()+"\"\n";
     return group+type+": "+names.apply(baseType)+"{\n"
       +"  .path: "+str+" -> \""+path+"\";\n"
-      +"  .diskPath: "+str+" -> \""+t.diskPath()+"\";\n"
-      +"  .zipSteps: "+str+" -> \""+t.zipSteps()+"\";\n"
-      +"  .zipEntry: "+str+" -> \""+t.zipEntry()+"\";\n"
+      +"  .diskPath: "+str+" -> \""+diskPath+"\";\n"
       +"  .originalFileName: "+str+" -> \""+components(path).getLast()+"\";\n"
       +"}\n";
   }
-  static SourceOracleWithAutoload.Triple triple(SourceOracle.Ref ref){ return switch (ref){
-    case PathEntry p -> new SourceOracleWithAutoload.Triple(localPath(p.local()), "", "");
-    case ZipEntry z -> new SourceOracleWithAutoload.Triple(z.prefix().isEmpty() ? "" : localPath(z.local()), Join.of(z.zips(), "", ";", "", ""), z.lastZips());
+  /// The path of ref from the folder of its fearless project: "//" goes into a zip file, and "." is the zip file of a zipped fearless project.
+  static String diskPath(SourceOracle.Ref ref){ return switch (ref){
+    case PathEntry p -> localPath(p.local());
+    case ZipEntry z -> Join.of(Push.of(z.prefix().isEmpty() ? "." : localPath(z.local()), Push.of(z.zips(), z.lastZips())), "", "//", "");
     default -> throw Bug.unreachable();
   };}
   private static String localPath(Path local){ return Join.of(PathEntry.localSegments(local), "", "/", ""); }

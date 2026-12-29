@@ -28,8 +28,8 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   public MainsInfo(Map<String,Main> mains){ this(mains, List.of(), List.of(), List.of()); }
   public record Main(List<Claim> shortcuts, List<Claim> openWiths){}
   /// An icon, as the source writes the claim, with the chosen extension: named is the extension the source names, empty for an autoselected one.
-  public record Claim(String icon, String diskPath, String zipSteps, String zipEntry, String named, String extension){
-    public boolean isSvg(){ return (zipEntry.isEmpty() ? diskPath : zipEntry).endsWith(".svg"); }
+  public record Claim(String icon, String diskPath, String named, String extension){
+    public boolean isSvg(){ return diskPath.endsWith(".svg"); }
   }
   public interface Choose{ String extension(String main, boolean shortcut, Claim claim); }
   MainsInfo withExtensions(Choose f){
@@ -42,7 +42,7 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   }
   private static Main chosen(String main, Main m, Choose f){ return new Main(chosen(main, m.shortcuts(), true, f), chosen(main, m.openWiths(), false, f)); }
   private static List<Claim> chosen(String main, List<Claim> cs, boolean shortcut, Choose f){
-    return cs.stream().map(c -> new Claim(c.icon(), c.diskPath(), c.zipSteps(), c.zipEntry(), c.named(), c.named().isEmpty() ? f.extension(main, shortcut, c) : c.named())).toList();
+    return cs.stream().map(c -> new Claim(c.icon(), c.diskPath(), c.named(), c.named().isEmpty() ? f.extension(main, shortcut, c) : c.named())).toList();
   }
   static MainsInfo merge(Stream<MainsInfo> infos){
     var all= infos.toList();
@@ -56,7 +56,7 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
   }
   private static Info info(Main m){ return lst(List.of(claims(m.shortcuts()), claims(m.openWiths()))); }
   private static Info claims(List<Claim> cs){ return lst(cs.stream().map(MainsInfo::info).toList()); }
-  private static Info info(Claim c){ return lst(Stream.of(c.icon(), c.diskPath(), c.zipSteps(), c.zipEntry(), c.named(), c.extension()).map(MainsInfo::str).toList()); }
+  private static Info info(Claim c){ return lst(Stream.of(c.icon(), c.diskPath(), c.named(), c.extension()).map(MainsInfo::str).toList()); }
   private static Info.Obj.Field names(String key, List<String> names){ return new Info.Obj.Field(key, Info.noSpan, lst(names.stream().map(MainsInfo::str).toList())); }
   private static Info str(String s){ return new Info.Str(s, Info.noSpan); }
   private static Info lst(List<Info> items){ return new Info.Lst(items, Info.noSpan); }
@@ -79,8 +79,8 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
     }
     List<Claim> claims(Info i){ return lst(i, "a list [...] of claims").stream().map(this::claim).toList(); }
     Claim claim(Info i){
-      var s= lst(i, 6, "a claim as [icon, diskPath, zipSteps, zipEntry, named, extension]").stream().map(this::str).toList();
-      return new Claim(s.get(0), s.get(1), s.get(2), s.get(3), s.get(4), s.get(5));
+      var s= lst(i, 4, "a claim as [icon, diskPath, named, extension]").stream().map(this::str).toList();
+      return new Claim(s.get(0), s.get(1), s.get(2), s.get(3));
     }
     List<Info> lst(Info i, int size, String what){
       var l= lst(i, what);
@@ -124,8 +124,7 @@ public record MainsInfo(Map<String,Main> mains, List<String> attenuators, List<S
       var icon= name(c.ts().getFirst());
       var lit= c.ts().size()==1 ? "" : name(c.ts().get(1)).simpleName();
       var ext= lit.isEmpty() ? "" : lit.substring(1, lit.length()-1);
-      var t= SourceOracleWithAutoload.imageAsset(src, stdLibBase, icon).orElseThrow();
-      return new Claim(icon.s(), t.diskPath(), t.zipSteps(), t.zipEntry(), ext, ext);
+      return new Claim(icon.s(), SourceOracleWithAutoload.imageAsset(src, stdLibBase, icon).orElseThrow(), ext, ext);
     }
     static TName name(T t){ return ((T.RCC)t).c().name(); }
   }

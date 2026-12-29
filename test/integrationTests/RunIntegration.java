@@ -2135,7 +2135,7 @@ note in a zip
     utils.Err.strCmp("note in a folder\nnote in a zip\n", main(root, List.of()));
   }
   // TxtFile/ImageFile are ordinary public types: any Fearless type can implement one and
-  // override .path/.diskPath/.zipSteps/.zipEntry/.originalFileName with whatever literal it
+  // override .path/.diskPath/.originalFileName with whatever literal it
   // likes. A forged implementer that copies a real asset's .path but points .diskPath at a file
   // the compiler never auto-imported (here a plain .dat file, which no AutoloadHandler ever
   // matches) must be rejected, never read - while a real auto-loaded asset (Note, from note.txt)
@@ -2151,8 +2151,6 @@ use base.Main as Main;
 Forged: base.TxtFile{
   .path: base.Str -> "fear:/_col/secret.dat";
   .diskPath: base.Str -> "_col/secret.dat";
-  .zipSteps: base.Str -> "";
-  .zipEntry: base.Str -> "";
   .originalFileName: base.Str -> "secret.dat";
   }
 
@@ -2244,7 +2242,7 @@ Gone:{}
     compile(coordinator(folder), folder);
     compile(coordinator(root), root);
     assertEquals(new Coordinator.Packages(Coordinator.ProjectState.upToDate, List.of("col"), List.of()), coordinator(root).packages(root, "code"));
-    assertEquals(manifests(folder).replace("\"_col/icons/foo.png\", \"\", \"\"", "\"\", \"\", \"_col/icons/foo.png\""), manifests(root));
+    assertEquals(manifests(folder).replace("\"_col/icons/foo.png\"", "\".//_col/icons/foo.png\""), manifests(root));
     var claim= mains(coordinator(root), root).mains().get("col.Foo").shortcuts().getFirst();
     assertArrayEquals(Fs.readAllBytes(folder.resolve("_col").resolve("icons").resolve("foo.png")), Coordinator.iconBytes(root, stLib, claim));
     utils.Err.strCmp("foo\n", coordinator(root).main(root, stLib));
@@ -3157,13 +3155,13 @@ Test:{ #: I -> I: Main, Shortcut[IconsFoo]{s->base.Debug#(`i`)} }
 --- _col.info
 {
   "mains": {
-    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]]],
-    "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "htm", "htm"]]],
-    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"]]],
-    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp2"]], []],
-    "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp042", "fapp042"]], []],
-    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]]],
-    "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["base.IconsConflict", "icons/conflict.svg", "", "", "b", "b"]]]
+    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "q", "q"]]],
+    "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "htm", "htm"]]],
+    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "ffile0"]]],
+    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "fapp2"]], []],
+    "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "fapp042", "fapp042"]], []],
+    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "q", "q"]]],
+    "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "q", "q"], ["base.IconsConflict", "icons/conflict.svg", "b", "b"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3617,15 +3615,13 @@ like "IconsFoo" for "_pkg/icons/foo.png", or "base.IconsConflict"."""); }
 Fake:base.ImageFile{
   .path: base.Str -> "fear:/_col/icons/foo.png";
   .diskPath: base.Str -> "_col/icons/foo.png";
-  .zipSteps: base.Str -> "";
-  .zipEntry: base.Str -> "";
   .originalFileName: base.Str -> "foo.png";
   }
 Foo:Main, OpenWith[Fake,"foo"]{s->base.Debug#(`foo`)}
 """, """
 In file: fear:/_col/_rank_app.fear
 
-011| Foo:Main, OpenWith[Fake,"foo"]{s->base.Debug#(`foo`)}
+009| Foo:Main, OpenWith[Fake,"foo"]{s->base.Debug#(`foo`)}
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 While inspecting type declaration "col.Foo"
@@ -3698,7 +3694,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile0"]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip//in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3707,7 +3703,7 @@ not read by the compiler
 --- _lib.info
 {
   "mains": {
-    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]]]
+    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "fear", "fear"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3742,7 +3738,7 @@ B:Main{s->base.Debug#(`b`)}
 --- _a.info
 {
   "mains": {
-    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile0"]]]
+    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3874,7 +3870,7 @@ Lib:base.Main, base.OpenWith[base.IconsConflict,"fear"]{s->base.Debug#(`lib`)}
 --- _lib.info
 {
   "mains": {
-    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]]]
+    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "fear", "fear"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -4006,7 +4002,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]]]
+    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -4060,7 +4056,7 @@ not read by the compiler
 --- _mid.info
 {
   "mains": {
-    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]]]
+    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -4151,7 +4147,7 @@ Foo:Opener, Other, Shortcut[base.IconsConflict,"fapp042"], OpenWith[IconsFoo]{s-
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "foo", "foo"]]]
   },
   "attenuators": [],
   "dataRead": [],
