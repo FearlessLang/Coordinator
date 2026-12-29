@@ -15,7 +15,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 
 import tools.Fs;
 import tools.SourceOracle;
@@ -93,7 +92,6 @@ public final class BuildWithZip{
     if (!Fs.exists(sibling)){ return; }
     throw Report.zipNameClashes(new PathEntry(root, rel), new PathEntry(root, siblingRel), Fs.isDirectory(sibling) ? "folder" : "plain file");
   }
-  private static final Pattern editTmp= Pattern.compile("\\.[0-9a-f-]{36}\\.tmp");
   private void reqNoEmptyDirs(){
     var dirs= new LinkedHashSet<Path>();
     var nonEmpty= new LinkedHashSet<Path>();
@@ -107,7 +105,6 @@ public final class BuildWithZip{
       if (!isInvisible(new PathEntry(root, rel))){ reqTime(abs, rel); }
     }));
     dirs.removeAll(nonEmpty);
-    dirs.removeIf(d -> editTmp.matcher(d.toString()).matches());
     for (var d : dirs){
       if (!isInvisible(new PathEntry(root, d.resolveSibling("")))){ throw Report.emptyDirectory(d); }
       addKids(new PathEntry(root, d, since));
