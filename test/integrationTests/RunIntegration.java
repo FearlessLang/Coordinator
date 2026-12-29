@@ -2843,6 +2843,7 @@ use base.Block as Block;
 Zips: base.DataRead{}
 A: Main{sys -> Block#
   .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "a.txt").size) }
+  .do{ sys.%1$s.dataRead.list(%2$s).flow.map(sys.iso, {t, p -> (p.str.split ":").get 0 + " " + (t.%1$s.dataRead.readBytes(p).size) }).list.flow.for{l -> sys.out.println l} }
   .do{ sys.%1$s.dataEdit.writeBytes(%2$s, "", "new.txt", "new".u.utf8) }
   .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "new.txt").size) }
   .return{ sys.try#(sys.iso.close, {t -> Block#
@@ -2851,7 +2852,7 @@ A: Main{sys -> Block#
     }).run{ .ok n -> sys.out.println n; .info i -> sys.out.println "a data project refuses it" } }
   }
 """.formatted(files, path));
-    utils.Err.strCmp("16\n3\na data project refuses it\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
+    utils.Err.strCmp("16\nBase16 19\nBase16 19\nStr 16\nUStr 20\n3\na data project refuses it\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
     var after= Fs.readAllBytes(zips.resolve("odd.zip"));
     var names= tools.ZipList.heads(tools.ZipList.marked(after, _ -> false), ISO_8859_1).orElseThrow().keySet();
     assertEquals(List.of("a.txt", dos, wrong, utf8, "new.txt"), List.copyOf(names));
