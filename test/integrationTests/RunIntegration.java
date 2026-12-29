@@ -2849,6 +2849,32 @@ A: Main{sys -> Block#
     }
     assertEquals(Map.of("a.txt", "changed", "new/b.txt", "new", "in/run.sh", "content of in/run.sh", dos, "content of dosX.txt", "caf\u00C3\u00A9.txt", "content of caf\u00E9.txt"), contents);
   }
+  @Test void aMovedLinkIsStillALinkAndTwoNamesOfAFileAreNotReplaced(@TempDir Path tmp) throws IOException{
+    var files= tmp.resolve("files");
+    Fs.writeUtf8(files.resolve("target").resolve("a.txt"), "content");
+    Fs.writeUtf8(files.resolve("one"), "one");
+    Files.createLink(files.resolve("two"), files.resolve("one"));
+    folderLink(files.resolve("link"), files.resolve("target"));
+    var edit= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf.dataEdit";
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Void as Void;
+P: { #(name: base.Str): base.FsPath -> base.FsPaths.fromStr(`%2$s`+name+`"`) }
+A: Main{sys -> Block#
+  .do{ sys.%1$s.move(P#"link", P#"new/moved") }
+  .return{ sys.try#(sys.iso.close, {t -> Block#
+    .openIso u = t
+    .return{ u.%1$s.move(P#"one", P#"two") }
+    }).run{ .ok _ -> sys.out.println "replaced"; .info i -> sys.out.println "refused" } }
+  }
+""".formatted(edit, "Str:\""+files+java.io.File.separator));
+    utils.Err.strCmp("refused\n", main(root, List.of()));
+    var moved= files.resolve("new").resolve("moved");
+    assertTrue(Fs.isLink(moved));
+    assertEquals("content", Fs.readUtf8(moved.resolve("a.txt")));
+    try (var s= Files.list(files)){ assertEquals(List.of("new", "one", "target", "two"), s.map(f -> f.getFileName().toString()).sorted().toList()); }
+  }
   static boolean saysUtf8(byte[] zip, String name){ return (zip[new String(zip, ISO_8859_1).lastIndexOf(name)-46+9] & 8) != 0; }
   @Test void aNameInAZipIsTheBytesOfThatName(@TempDir Path tmp) throws IOException{
     var dos= "dos\u0082.txt";
