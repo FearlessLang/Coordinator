@@ -13,6 +13,7 @@ import java.lang.invoke.MethodType;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -124,7 +125,9 @@ public final class GuiProbe{
   static void drained(Object frame) throws Exception{
     var done= new CountDownLatch(1);
     var queue= get(get(frame, "guiRun"), "queue");
-    method(queue, "submit", Runnable.class).invoke(queue, (Runnable) done::countDown);
+    var task= Class.forName("_base.MF$7$1", true, queue.getClass().getClassLoader());
+    var submit= method(queue, "submit", task);
+    submit.invoke(queue, Proxy.newProxyInstance(task.getClassLoader(), new Class<?>[]{ task }, (_, _, _) -> { done.countDown(); return null; }));
     done.await();
   }
   static void pointer(Object frame) throws Exception{
