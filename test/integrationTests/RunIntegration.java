@@ -1230,6 +1230,23 @@ Divided: Main{ sys -> sys.gui.run{f -> f.title "divided" .virtualPixelSpace(Widt
     var title= "The virtual pixels of the text of a text area that are below its view, after a drag of the divider below it:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, root, "divider")));
   }
+  void lastWordStays(Path tmp, String mode, String way) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Divided: Main{ sys -> sys.gui.run{f -> f.title "divided" .virtualPixelSpace(WidthNat#400, HeightNat#300)
+  .content.split.textArea{:: .fill .text((1 =~~= 400).flow.map{n -> "w" + n}.join " ") }.and.pane{::}.with{:: .%s .dividerPositions(base.Lists#200) }
+  }}
+""".formatted(way));
+    var title= "The last word that a text area shows, at first, after a drag of the divider that makes the text area smaller, and after a drag back:\n";
+    var seen= probe(tmp, root, mode);
+    utils.Err.strCmp(title+seen.stream().map(l -> (l.split(" ")[0]+" ").repeat(3).strip()).collect(Collectors.joining("\n")), title+String.join("\n", seen));
+    assertEquals(3, seen.size());
+    assertEquals("w400 w400 w400", seen.getLast());
+  }
+  @Test void theLastVisibleLineOfATextAreaStaysWhenItsHeightChanges(@TempDir Path tmp) throws IOException{ lastWordStays(tmp, "upwards", "vertical"); }
+  @Test void theLastVisibleLineOfATextAreaStaysWhenItsWidthChanges(@TempDir Path tmp) throws IOException{ lastWordStays(tmp, "sideways", "horizontal"); }
   @Test void aDragHeldPastTheLeftEdgeOfATextAreaThatDoesNotWrapSelectsNothingOfTheLineBefore(@TempDir Path tmp) throws IOException{
     assertEquals(List.of("second line"), probe(tmp, "testGuiDragText", "hold"));
   }
