@@ -2767,6 +2767,63 @@ A: Main{sys -> Block#
     utils.Err.strCmp("both\nrefused\nrefused\ndots\nrefused\nrefused\ngood\nread 16\nread 16\nlink\nrefused\nrefused\nlist\nrefused\nrefused\nroot\nrefused\nrefused\n",
       main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(tmp.resolve("zips")), lock("p.Zips", tmp.resolve("zips")))));
   }
+  /// All the bytes of the file name in zip: of its entry, and of its line in the list, without the place of the entry.
+  static String raw(byte[] zip, String name){
+    var all= new ArrayList<>(tools.ZipList.heads(tools.ZipList.marked(zip, _ -> false), ISO_8859_1).orElseThrow().values());
+    var h= OneOr.of(name, all.stream().filter(e -> e.name().equals(name)));
+    var next= all.stream().mapToInt(tools.ZipList.Head::at).filter(at -> at > h.at()).min().orElse(all.stream().mapToInt(tools.ZipList.Head::line).min().orElseThrow());
+    var line= Arrays.copyOfRange(zip, h.line(), h.line()+46+name.length()+(zip[h.line()+30] & 0xFF)+(zip[h.line()+32] & 0xFF));
+    Arrays.fill(line, 42, 46, (byte)0);
+    return new String(zip, h.at(), next-h.at(), ISO_8859_1)+"|"+new String(line, ISO_8859_1);
+  }
+  @Test void aFileWrittenInAZipLeavesTheOtherFilesAsTheyAre(@TempDir Path tmp) throws IOException{
+    var dos= "dos\u0082.txt";
+    var old= new ByteArrayOutputStream();
+    try (var z= new ZipOutputStream(old)){
+      z.setComment("a comment");
+      for (var n : List.of("a.txt", "in/run.sh", "dosX.txt", "caf\u00E9.txt")){
+        var e= new ZipEntry(n);
+        e.setTime(1_000_000_000_000L);
+        e.setComment("about "+n);
+        z.putNextEntry(e);
+        z.write(("content of "+n).getBytes(UTF_8));
+      }
+    }
+    var zip= tools.ZipList.marked(new String(old.toByteArray(), ISO_8859_1).replace("dosX.txt", dos).getBytes(ISO_8859_1), _ -> false);
+    var run= tools.ZipList.heads(zip, ISO_8859_1).orElseThrow().get("in/run.sh").line();
+    zip[run+5]= 3;
+    zip[run+40]= (byte)0xED;
+    zip[run+41]= (byte)0x81;
+    var zips= tmp.resolve("zips");
+    Fs.writeUtf8(zips.resolve("data.fearless"), "");
+    Fs.write(zips.resolve("full.zip"), zip);
+    Fs.write(zips.resolve("data.zip"), new String(zip, ISO_8859_1).replace(dos, "dosX.txt").replace("caf\u00C3\u00A9.txt", "cafXX.txt").getBytes(ISO_8859_1));
+    var data= Fs.readAllBytes(zips.resolve("data.zip"));
+    var files= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf.dataEdit";
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as L;
+Zips: base.DataEdit{}
+A: Main{sys -> Block#
+  .do{ sys.%1$s.writeBytes(%2$s, "", "a.txt", "changed".u.utf8) }
+  .do{ sys.%1$s.writeBytes(%2$s, "", "new/b.txt", "new".u.utf8) }
+  .do{ sys.sync.edit(Zips).writeBytes(L#("data", "new", "b.txt"), "new".u.utf8) }
+  .do{ sys.sync.edit(Zips).delete(L#("data", "a.txt")) }
+  .return{ sys.out.println "end" }
+  }
+""".formatted(files, "base.FsPaths.fromStr `Str:\""+zips.resolve("full.zip")+"\"`"));
+    utils.Err.strCmp("end\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
+    var newFull= Fs.readAllBytes(zips.resolve("full.zip"));
+    for (var n : List.of("in/run.sh", dos, "caf\u00C3\u00A9.txt")){ assertEquals(raw(zip, n), raw(newFull, n)); }
+    var newData= Fs.readAllBytes(zips.resolve("data.zip"));
+    for (var n : List.of("in/run.sh", "dosX.txt", "cafXX.txt")){ assertEquals(raw(data, n), raw(newData, n)); }
+    var contents= new TreeMap<String,String>();
+    try (var z= new java.util.zip.ZipFile(zips.resolve("full.zip").toFile(), ISO_8859_1)){
+      for (var e : java.util.Collections.list(z.entries())){ contents.put(e.getName(), new String(z.getInputStream(e).readAllBytes(), UTF_8)); }
+    }
+    assertEquals(Map.of("a.txt", "changed", "new/b.txt", "new", "in/run.sh", "content of in/run.sh", dos, "content of dosX.txt", "caf\u00C3\u00A9.txt", "content of caf\u00E9.txt"), contents);
+  }
   static boolean saysUtf8(byte[] zip, String name){ return (zip[new String(zip, ISO_8859_1).lastIndexOf(name)-46+9] & 8) != 0; }
   @Test void aNameInAZipIsTheBytesOfThatName(@TempDir Path tmp) throws IOException{
     var dos= "dos\u0082.txt";
@@ -2798,7 +2855,7 @@ A: Main{sys -> Block#
     var after= Fs.readAllBytes(zips.resolve("odd.zip"));
     var names= tools.ZipList.heads(tools.ZipList.marked(after, _ -> false), ISO_8859_1).orElseThrow().keySet();
     assertEquals(List.of("a.txt", dos, wrong, utf8, "new.txt"), List.copyOf(names));
-    assertEquals(List.of(false, false, true), Stream.of(dos, wrong, utf8).map(n -> saysUtf8(after, n)).toList());
+    assertEquals(List.of(false, true, true), Stream.of(dos, wrong, utf8).map(n -> saysUtf8(after, n)).toList());
   }
   @Test void theInfoOfAPathWritesTheNameOfTheGroupAsFsPathWritesAPath(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
