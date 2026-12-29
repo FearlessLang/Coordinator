@@ -3043,6 +3043,29 @@ Shown: Main{sys -> Block#
     var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> l.startsWith("Packages ")).map(l -> l+"\n").collect(Collectors.joining());
     utils.Err.strCmp("Packages Name(a)\nPackages Name(b)\n", asked);
   }
+  @Test void theWindowOfTheManagerShowsThatAProjectIsCompilingUntilTheCompileEnds(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    Map.of(
+      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
+      "names", "{\"available\":null,\"busy\":{\"a\":"+a+"}}",
+      "names_go", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
+      "packages", "{\"state\":\"changed\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow")){
+    out.print("\\0Compile Full(a Base16:00)\\n\\0");
+    while (Files.exists(tmp) && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+    out.print("\\0Terminated\\n\\0");
+  }
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+(verb.equals("Names") && Files.exists(tmp.resolve("go")) ? "_go" : "")+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=compiles"), "Nothing:{}\n");
+    utils.Err.strCmp("GuiProbe compiling\nGuiProbe ended\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
+  }
   @Test void theOutputThatAPersonScrolledStaysWhereItIsWhenAMainOfAnotherProjectEnds(@TempDir Path tmp) throws Exception{
     var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
     var b= infoMsg("Str:\""+tmp.resolve("b")+"\"");
