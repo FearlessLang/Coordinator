@@ -51,6 +51,7 @@ public final class GuiProbe{
       else if (mode.equals("hold")){ dragLeft(frame, 40); }
       else if (mode.equals("flick")){ dragLeft(frame, 0); }
       else if (mode.equals("clipped")){ clipped(frame); }
+      else if (mode.equals("divider")){ divider(frame); }
       else if (mode.equals("presses")){ presses(frame); }
       else{
         Thread.sleep(1000);
@@ -174,6 +175,20 @@ public final class GuiProbe{
     for (int i= 0; i < held; i += 1){ Thread.sleep(50); drained(frame); }
     sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, 2, at.y);
     System.out.println("GuiProbe "+((StringBuilder) get(a, "buf")).substring((int) method(a, "selA").invoke(a), (int) method(a, "selB").invoke(a)).replace("\n", "/"));
+  }
+  static void divider(Object frame) throws Exception{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    var c= (JComponent) get(areas.getFirst(), "component");
+    var at= SwingUtilities.convertPoint(c, 50, c.getHeight() + 2, (JComponent) get(get(frame, "top"), "component"));
+    sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y);
+    sendOnEdt(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y + 100);
+    sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, at.x, at.y + 100);
+    while ((boolean) get(frame, "layoutDirty")){ Thread.sleep(20); }
+    EventQueue.invokeAndWait(() -> {
+      try{ below(frame); }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
   }
   static void clipped(Object frame) throws Exception{
     for (int end : List.of(40, 90)){

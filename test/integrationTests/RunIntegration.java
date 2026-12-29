@@ -1218,6 +1218,18 @@ Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg
     var title= "The virtual pixels of the text of the text area of testGuiAppend that are below its view:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiAppend", "below")));
   }
+  @Test void aTextAreaThatADividerMakesTallerShowsNoEmptySpaceBelowItsText(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Divided: Main{ sys -> sys.gui.run{f -> f.title "divided" .virtualPixelSpace(WidthNat#400, HeightNat#300)
+  .content.split.textArea{:: .fill .text(("line" | "").repeat 40) }.and.pane{::}.with{:: .vertical .dividerPositions(base.Lists#100) }
+  }}
+""");
+    var title= "The virtual pixels of the text of a text area that are below its view, after a drag of the divider below it:\n";
+    utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, root, "divider")));
+  }
   @Test void aDragHeldPastTheLeftEdgeOfATextAreaThatDoesNotWrapSelectsNothingOfTheLineBefore(@TempDir Path tmp) throws IOException{
     assertEquals(List.of("second line"), probe(tmp, "testGuiDragText", "hold"));
   }
