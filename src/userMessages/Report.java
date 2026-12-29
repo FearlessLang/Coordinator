@@ -297,6 +297,14 @@ Make the zip again.
       "- Remove it, and keep only normal files and folders."
     );
   }
+  public static UserError leftoverCanNotBeDeleted(Path kid){
+    return fail(showRel(kid),
+      "- This hidden path is left by a write or a delete of a program that did not finish,\n"
+    +"  and it cannot be deleted.",
+      "- Delete it. Before that, make its files and folders writable,\n"
+    +"  and close the programs that have one of its files open."
+    );
+  }
   public static UserError invisibleNoTrailingDotOrSpace(RefParent kid, String name){
     return fail(showRel(kid),
       "- A protected name segment ends with a dot or a space.\n"

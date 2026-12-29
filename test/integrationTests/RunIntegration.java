@@ -2420,25 +2420,55 @@ more
 """, main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
     coordinator(diary).compile(diary, stLib, "data");
   }
-  @Test void aDeleteOfAFolderThatCanNotBeEmptiedDoesNotStopTheNextWrites(@TempDir Path tmp){
+  @Test void aLeftoverThatCanNotBeDeletedMakesADataProjectInvalidAsAnInvalidNameDoes(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.Block as Block;
 use base.Lists as Lists;
 Diary: base.DataEdit{}
 App: Main{ sys -> Block#
-  .let[base.Str] r= {sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).delete(Lists#("photos"))}).run{.ok _ -> ""; .info _ -> ""}}
-  .do{ sys.out.println(r+"after the delete") }
-  .do{ sys.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("today.txt"), "sunny") }
-  .return{ sys.out.println(sys.sync.edit(Diary).read(Lists#("today.txt")).readStr(base.StrCleaners.utf8)) }
+  .do{ sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).delete(Lists#("photos"))}).run{.ok _ -> "deleted"; .info i -> (i.getMap.get "info").getMsg}) }
+  .do{ sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("today.txt"), "sunny")}).run{.ok _ -> "written"; .info i -> (i.getMap.get "info").getMsg}) }
+  .done
   }
 """);
     var diary= tmp.resolve("diary");
     var photo= diary.resolve("photos").resolve("a.txt");
     Fs.writeUtf8(diary.resolve("diary.fearless"), "");
     Fs.writeUtf8(photo, "a");
-    assertTrue((Fs.isWindows() ? photo : photo.getParent()).toFile().setReadOnly());
-    utils.Err.strCmp("after the delete\nsunny\n", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+    var readOnly= Fs.isWindows() ? photo : photo.getParent();
+    assertTrue(readOnly.toFile().setReadOnly());
+    utils.Err.strCmp("""
+The path p.Diary/photos
+cannot be changed.
+The data project mounted on "p.Diary" is not valid.
+Its root folder holds ".[###].tmp", which is left by a write or a delete that did not finish, and which cannot be deleted.
+""", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+    var c= coordinator(diary);
+    utils.Err.strCmp("""
+Invalid path in this project folder.
+
+Root: [###]
+Path: ".[###].tmp"
+
+What went wrong
+- This hidden path is left by a write or a delete of a program that did not finish,
+  and it cannot be deleted.
+
+How to fix
+- Delete it. Before that, make its files and folders writable,
+  and close the programs that have one of its files open.
+[###]""", assertThrows(UserError.class, () -> c.compile(diary, stLib, "data")).getMessage());
+    var named= tmp.resolve("named");
+    Fs.writeUtf8(named.resolve("named.fearless"), "");
+    Fs.writeUtf8(named.resolve("fooBar.txt"), "a");
+    assertThrows(UserError.class, () -> c.compile(named, stLib, "data"));
+    assertEquals(c.state(named, "data"), c.state(diary, "data"));
+    var left= Fs.walk(diary, s -> s.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList()).getFirst();
+    assertTrue(left.resolve(diary.resolve("photos").relativize(readOnly)).toFile().setWritable(true));
+    c.compile(diary, stLib, "data");
+    assertEquals(Coordinator.ProjectState.upToDate, c.state(diary, "data"));
+    assertFalse(Fs.exists(left));
   }
   @Test void aWrittenNameThatTheShapeRulesRefuseIsRefused(@TempDir Path tmp){
     var name= "a".repeat(192);

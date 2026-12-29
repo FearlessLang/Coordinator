@@ -1,6 +1,7 @@
 package coordinator;
 
 import fileSupport.LogFiles;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -155,6 +156,7 @@ final class Project{
   }
   static void compile(Coordinator c, Path folder, Path stdLibBase, String kind){
     if (state(folder, kind) == ProjectState.upToDate){ return; }
+    var stuck= kind.equals("code") ? Optional.<Path>empty() : stuckLeftover(folder);
     var out= folder.resolve(Coordinator.outDir);
     Fs.ensureDir(folder.resolve(LogFiles.runDir).resolve("logs"));
     replace(out.resolve(startFile), "\n");
@@ -162,9 +164,17 @@ final class Project{
     waitClockAfter(out, start);
     if (!noPathAfterStart(folder)){ throw Report.pathTimeInTheFuture(name(folder)); }
     var since= new Since(start, name(folder));
+    stuck.ifPresent(p -> { throw Report.leftoverCanNotBeDeleted(p.getFileName()); });
     if (kind.equals("code")){ of(c, folder, since).compileCode(stdLibBase); }
     else { c.sourceOracle(folder, since); }
     replace(out.resolve(resultFile), accepted+kind);
+  }
+  private static Optional<Path> stuckLeftover(Path folder){
+    try (var s= Fs.of(() -> Files.list(folder))){ return s.filter(p -> p.getFileName().toString().matches("\\.[0-9a-f-]{36}\\.tmp") && !deleted(p)).findFirst(); }
+  }
+  private static boolean deleted(Path p){
+    try{ Fs.walk(p, s -> s.sorted(Comparator.reverseOrder()).toList()).forEach(x -> Fs.ofV(() -> Fs.delete(x))); return true; }
+    catch (UncheckedIOException _){ return false; }
   }
   private void compileCode(Path stdLibBase){
     otherFiles().forEach(Fs::rmTree);
