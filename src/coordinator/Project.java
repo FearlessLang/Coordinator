@@ -217,10 +217,10 @@ final class Project{
   }
   private static String free(String prefix, Set<String> used){ return IntStream.iterate(0, i -> i+1).mapToObj(i -> prefix+i).filter(used::add).findFirst().orElseThrow(); }
   static byte[] iconBytes(Path folder, Path stdLibBase, MainsInfo.Claim icon){
-    var inProject= !icon.icon().startsWith(base+".");
-    var file= icon.diskPath().isEmpty() ? BuildWithZip.zippedProject(folder).orElseThrow() : (inProject ? folder : stdLibBase).resolve(icon.diskPath());
-    var steps= icon.zipSteps().isEmpty() ? List.<String>of() : List.of(icon.zipSteps().split(";"));
-    return icon.zipEntry().isEmpty() ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, steps, icon.zipEntry());
+    var names= List.of(icon.diskPath().split("//"));
+    var from= icon.icon().startsWith(base+".") ? stdLibBase : folder;
+    var file= names.getFirst().equals(".") ? BuildWithZip.zippedProject(folder).orElseThrow() : from.resolve(names.getFirst());
+    return names.size() == 1 ? Fs.of(() -> Fs.readAllBytes(file)) : ZipLocator.entryBytes(file, names.subList(1, names.size()-1), names.getLast());
   }
   static void replace(Path file, String text){ replace(file, text.getBytes(StandardCharsets.UTF_8)); }
   static void replace(Path file, byte[] bytes){

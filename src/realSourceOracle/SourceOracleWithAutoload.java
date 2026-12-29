@@ -18,10 +18,9 @@ import utils.OneOr;
 import utils.Pos;
 import utils.Push;
 
-public record SourceOracleWithAutoload(SourceOracle oracle, List<Ref> newRefs, Map<String,Triple> autoloadedAssets){
-  /** A file the compiler recognized as auto-imported: exactly the diskPath/zipSteps/zipEntry
-   * triple base.AssetBytesRead.checkAutoloaded validates a runtime asset read against. */
-  public record Triple(String diskPath, String zipSteps, String zipEntry){}
+public record SourceOracleWithAutoload(SourceOracle oracle, List<Ref> newRefs, Map<String,String> autoloadedAssets){
+  /** autoloadedAssets: the diskPath of each file the compiler recognized as auto-imported;
+   * base.AssetBytesRead.checkAutoloaded validates a runtime asset read against exactly those. */
   public List<Ref> sources(List<Ref> files){ return Push.of(files.stream().filter(f -> f.fearPath().endsWith(".fear")).toList(), newRefs); }
   public static final String autoloadFileSuffix= "/.autoloaded_assets.fear";
   static final AutoloadHandler image= new AutoloadHandler(p -> p.endsWith(".png") || p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".gif") || p.endsWith(".bmp"), new TName("base.ImageFile", 0, Pos.unknown));
@@ -34,12 +33,12 @@ public record SourceOracleWithAutoload(SourceOracle oracle, List<Ref> newRefs, M
   public static SourceOracleWithAutoload ofBase(SourceOracle stLib){
     return of(stLib, "_base", r -> SourceOracle.root+"_base/"+r.fearPath().substring(SourceOracle.root.length()), TName::simpleName);
   }
-  public static Optional<Triple> imageAsset(SourceOracle src, Path stdLibBase, TName type){
+  public static Optional<String> imageAsset(SourceOracle src, Path stdLibBase, TName type){
     assert type.arity() == 0;
     var pkg= type.pkgName();
-    if (pkg.equals("base")){ return baseImage(stdLibBase, type.simpleName()).map(p -> AutoloadHandler.triple(new PathEntry(stdLibBase, stdLibBase.relativize(p)))); }
+    if (pkg.equals("base")){ return baseImage(stdLibBase, type.simpleName()).map(p -> AutoloadHandler.diskPath(new PathEntry(stdLibBase, stdLibBase.relativize(p)))); }
     return Optional.ofNullable(of(src, "_"+pkg, TName::s).autoloadedAssets().get(type.simpleName()))
-      .filter(t -> isIcon(t.zipEntry().isEmpty() ? t.diskPath() : t.zipEntry()));
+      .filter(SourceOracleWithAutoload::isIcon);
   }
   private static boolean isIcon(String path){ return image.matches().test(path) || svg.matches().test(path); }
   public static Optional<Path> baseImage(Path dir, String type){
@@ -53,7 +52,7 @@ public record SourceOracleWithAutoload(SourceOracle oracle, List<Ref> newRefs, M
   private static SourceOracleWithAutoload of(SourceOracle base, String pkgName, Function<Ref,String> path, Function<TName,String> names){
     var sb= new StringBuilder();
     var declaredBy= new LinkedHashMap<String,Ref>();
-    var assets= new LinkedHashMap<String,Triple>();
+    var assets= new LinkedHashMap<String,String>();
     for (var ref : base.allFiles()){
       var p= path.apply(ref);
       if (!p.contains("/"+pkgName+"/")){ continue; }
@@ -62,9 +61,9 @@ public record SourceOracleWithAutoload(SourceOracle oracle, List<Ref> newRefs, M
         var type= AutoloadHandler.standardTypeName(pkgName, ref, p);
         var prev= declaredBy.putIfAbsent(type, ref);
         if (prev != null){ throw Report.autoloadedNamesCollide(ref, prev.fearPath(), ref.fearPath(), type); }
-        var t= AutoloadHandler.triple(ref);
-        sb.append(h.generate(t, pkgName, p, type, names));
-        assets.put(type, t);
+        var diskPath= AutoloadHandler.diskPath(ref);
+        sb.append(h.generate(diskPath, pkgName, p, type, names));
+        assets.put(type, diskPath);
       }
     }
     if (assets.isEmpty()){ return new SourceOracleWithAutoload(base, List.of(), Map.of()); }

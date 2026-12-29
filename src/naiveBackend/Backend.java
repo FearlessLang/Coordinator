@@ -171,7 +171,7 @@ public final class Backend{
   }
   void writeMainJava(){
     var all= Join.of(mains.keySet().stream().map(n -> "\""+n+"\""), "{", ",", "}", "{}");
-    var assets= Join.of(tools.autoloadedAssets().values().stream().map(t -> t.diskPath()+","+t.zipSteps()+","+t.zipEntry()), "", " ", "", "");
+    var assets= Join.of(tools.autoloadedAssets().values().stream(), "", " ", "", "");
     var sb= new StringBuilder(8_000)
       .append("package _").append(tools.pkgName()).append(";\n\n")
       .append("public final class Main{\n")
