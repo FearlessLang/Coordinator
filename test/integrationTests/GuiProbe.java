@@ -52,6 +52,8 @@ public final class GuiProbe{
       else if (mode.equals("flick")){ dragLeft(frame, 0); }
       else if (mode.equals("clipped")){ clipped(frame); }
       else if (mode.equals("divider")){ divider(frame); }
+      else if (mode.equals("sideways")){ resized(frame, true); }
+      else if (mode.equals("upwards")){ resized(frame, false); }
       else if (mode.equals("presses")){ presses(frame); }
       else{
         Thread.sleep(1000);
@@ -189,6 +191,44 @@ public final class GuiProbe{
       try{ below(frame); }
       catch (ReflectiveOperationException e){ throw new Error(e); }
     });
+  }
+  static void resized(Object frame, boolean sideways) throws Exception{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    var a= areas.getFirst();
+    for (int from : List.of(0, 333, 1_000_000)){
+      EventQueue.invokeAndWait(() -> {
+        try{ method(a, "scrollTo", int.class, int.class).invoke(a, 0, from); }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+      var seen= new ArrayList<>(List.of(lastWord(frame, a)));
+      for (int by : List.of(-60, 60)){ drag(frame, a, sideways ? by : 0, sideways ? 0 : by); seen.add(lastWord(frame, a)); }
+      System.out.println("GuiProbe "+String.join(" ", seen));
+    }
+  }
+  static void drag(Object frame, Object a, int dx, int dy) throws Exception{
+    var c= (JComponent) get(a, "component");
+    var at= SwingUtilities.convertPoint(c, dx == 0 ? 50 : c.getWidth() + 2, dy == 0 ? 50 : c.getHeight() + 2, (JComponent) get(get(frame, "top"), "component"));
+    sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y);
+    for (int i= 1; i <= 20; i += 1){
+      sendOnEdt(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, at.x + dx*i/20, at.y + dy*i/20);
+      while ((boolean) get(frame, "layoutDirty")){ Thread.sleep(5); }
+    }
+    sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, at.x + dx, at.y + dy);
+  }
+  static String lastWord(Object frame, Object a) throws Exception{
+    while ((boolean) get(frame, "layoutDirty")){ Thread.sleep(5); }
+    var res= new String[1];
+    EventQueue.invokeAndWait(() -> {
+      try{
+        int i= (int) method(a, "lineAt", int.class).invoke(a, (int) get(a, "scrollY") + (int) method(a, "viewH").invoke(a) - 1);
+        var line= ((List<?>) get(a, "lines")).get(i);
+        var words= ((StringBuilder) get(a, "buf")).substring(0, (int) method(line, "end").invoke(line)).strip().split("\\s+");
+        res[0] = words[words.length - 1];
+      }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
+    return res[0];
   }
   static void clipped(Object frame) throws Exception{
     for (int end : List.of(40, 90)){
