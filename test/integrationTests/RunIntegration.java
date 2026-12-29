@@ -2753,7 +2753,7 @@ Read: { #(sys: mut base.System, name: base.Str): Void -> Block#
   .do{ sys.out.println name }
   .do{ Show#(sys, {t -> Block#
     .openIso u = t
-    .return{ u.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.readBytes(base.FsPaths.fromStr(`%s`+name+`.zip"`), "", "a.txt").size }
+    .return{ u.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.readBytes(base.FsPaths.fromStr(`%s`+name+`.zip//a.txt"`)).size }
     }) }
   .return{ Show#(sys, {t -> Block#
     .openIso u = t
@@ -2807,13 +2807,13 @@ use base.Block as Block;
 use base.Lists as L;
 Zips: base.DataEdit{}
 A: Main{sys -> Block#
-  .do{ sys.%1$s.writeBytes(%2$s, "", "a.txt", "changed".u.utf8) }
-  .do{ sys.%1$s.writeBytes(%2$s, "", "new/b.txt", "new".u.utf8) }
+  .do{ sys.%1$s.writeBytes(%2$s//a.txt"`, "changed".u.utf8) }
+  .do{ sys.%1$s.writeBytes(%2$s//new/b.txt"`, "new".u.utf8) }
   .do{ sys.sync.edit(Zips).writeBytes(L#("data", "new", "b.txt"), "new".u.utf8) }
   .do{ sys.sync.edit(Zips).delete(L#("data", "a.txt")) }
   .return{ sys.out.println "end" }
   }
-""".formatted(files, "base.FsPaths.fromStr `Str:\""+zips.resolve("full.zip")+"\"`"));
+""".formatted(files, "base.FsPaths.fromStr `Str:\""+zips.resolve("full.zip")));
     utils.Err.strCmp("end\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
     var newFull= Fs.readAllBytes(zips.resolve("full.zip"));
     assertArrayEquals(newFull, Fs.readAllBytes(tmp.resolve("again.zip")));
@@ -2837,17 +2837,17 @@ A: Main{sys -> Block#
     var zips= tmp.resolve("zips");
     Fs.writeUtf8(zips.resolve("data.fearless"), "");
     Fs.write(zips.resolve("odd.zip"), before);
-    var path= "base.FsPaths.fromStr `Str:\""+zips.resolve("odd.zip")+"\"`";
+    var path= "base.FsPaths.fromStr `Str:\""+zips.resolve("odd.zip");
     var files= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf";
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.Block as Block;
 Zips: base.DataRead{}
 A: Main{sys -> Block#
-  .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "a.txt").size) }
-  .do{ sys.%1$s.dataRead.list(%2$s).flow.map(sys.iso, {t, p -> (p.str.split ":").get 0 + " " + (t.%1$s.dataRead.readBytes(p).size) }).list.flow.for{l -> sys.out.println l} }
-  .do{ sys.%1$s.dataEdit.writeBytes(%2$s, "", "new.txt", "new".u.utf8) }
-  .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "new.txt").size) }
+  .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s//a.txt"`).size) }
+  .do{ sys.%1$s.dataRead.list(%2$s"`).flow.map(sys.iso, {t, p -> (p.str.split ":").get 0 + " " + (t.%1$s.dataRead.readBytes(p).size) }).list.flow.for{l -> sys.out.println l} }
+  .do{ sys.%1$s.dataEdit.writeBytes(%2$s//new.txt"`, "new".u.utf8) }
+  .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s//new.txt"`).size) }
   .return{ sys.try#(sys.iso.close, {t -> Block#
     .openIso u = t
     .return{ u.sync.read(Zips).read(base.Lists#("odd", "a.txt")).readBytes.size }
