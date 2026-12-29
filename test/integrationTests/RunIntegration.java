@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 import java.util.Optional;
 import java.util.Random;
@@ -2715,6 +2716,56 @@ Terminate Name(hello)
     finally{
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
+  }
+  @Test void aRunningProgramChecksTheListOfAZipAsTheCompiler(){
+    var commons= ResolveResource.stLibPath.getParent().resolveSibling("Commons").resolve("src").resolve("tools").resolve("ZipList.java");
+    assertEquals(Fs.readUtf8(commons).replace("package tools;", "package _base;"), Fs.readUtf8(ResolveResource.stLibRTPath.resolve("ZipList.java")));
+  }
+  static byte[] zipOf(String... names){
+    var res= new ByteArrayOutputStream();
+    Fs.ofV(() -> {
+      try (var z= new ZipOutputStream(res)){ for (var n : names){ z.putNextEntry(new ZipEntry(n)); z.write(("content of "+n).getBytes(UTF_8)); } }
+    });
+    return res.toByteArray();
+  }
+  static byte[] withLastName(byte[] zip, String from, String to){
+    var s= new String(zip, ISO_8859_1);
+    return (s.substring(0, s.lastIndexOf(from))+to+s.substring(s.lastIndexOf(from)+from.length())).getBytes(ISO_8859_1);
+  }
+  @Test void aProgramRefusesTheZipsThatTheCompilerRefuses(@TempDir Path tmp){
+    var link= zipOf("a.txt", "link");
+    link[new String(link, ISO_8859_1).lastIndexOf("link")-5]= (byte)0xA1;
+    var zips= new TreeMap<>(Map.of(
+      "both.zip", zipOf("a.txt", "p", "p/b.txt"), "dots.zip", zipOf("a.txt", "../evil.txt"), "good.zip", zipOf("a.txt", "p/b.txt"), "link.zip", link,
+      "list.zip", withLastName(zipOf("a.txt", "b.txt"), "b.txt", "c.txt"), "root.zip", zipOf("a.txt", "/evil.txt")));
+    Fs.ensureDir(tmp.resolve("zips"));
+    zips.forEach((n, b) -> Fs.of(() -> Fs.write(tmp.resolve("zips").resolve(n), b)));
+    Fs.writeUtf8(tmp.resolve("zips").resolve("data.fearless"), "");
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Void as Void;
+Zips: base.DataRead{}
+Show: { #(sys: mut base.System, f: mut base.F[iso base.System, base.Nat]): Void -> sys.try#(sys.iso.close, f).run{
+  .ok n -> sys.out.println("read "+(n.str)); .info i -> sys.out.println "refused"
+  } }
+Read: { #(sys: mut base.System, name: base.Str): Void -> Block#
+  .do{ sys.out.println name }
+  .do{ Show#(sys, {t -> Block#
+    .openIso u = t
+    .return{ u.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.readBytes(base.FsPaths.fromStr(`%s`+name+`.zip"`), "", "a.txt").size }
+    }) }
+  .return{ Show#(sys, {t -> Block#
+    .openIso u = t
+    .return{ u.sync.read(Zips).read(base.Lists#(name, "a.txt")).readBytes.size }
+    }) }
+  }
+A: Main{sys -> Block#
+%s  .return{Void}
+  }
+""".formatted(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux", "Str:\""+tmp.resolve("zips")+java.io.File.separator, zips.keySet().stream().map(n -> "  .do{ Read#(sys, \""+n.replace(".zip", "")+"\") }\n").collect(Collectors.joining())));
+    utils.Err.strCmp("both\nrefused\nrefused\ndots\nrefused\nrefused\ngood\nread 16\nread 16\nlink\nrefused\nrefused\nlist\nrefused\nrefused\nroot\nrefused\nrefused\n",
+      main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(tmp.resolve("zips")), lock("p.Zips", tmp.resolve("zips")))));
   }
   @Test void theInfoOfAPathWritesTheNameOfTheGroupAsFsPathWritesAPath(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
