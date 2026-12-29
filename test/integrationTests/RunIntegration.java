@@ -2875,6 +2875,48 @@ A: Main{sys -> Block#
     assertEquals("content", Fs.readUtf8(moved.resolve("a.txt")));
     try (var s= Files.list(files)){ assertEquals(List.of("new", "one", "target", "two"), s.map(f -> f.getFileName().toString()).sorted().toList()); }
   }
+  @Test void aFileMovedInAZipKeepsEverythingExceptItsName(@TempDir Path tmp) throws IOException{
+    var out= new ByteArrayOutputStream();
+    try (var z= new ZipOutputStream(out)){
+      for (var n : List.of("a.txt", "in/run.sh", "caf\u00E9.txt")){
+        var e= new ZipEntry(n);
+        e.setTime(1_000_000_000_000L);
+        e.setComment("about "+n);
+        z.putNextEntry(e);
+        z.write(("content of "+n).getBytes(UTF_8));
+      }
+    }
+    var zip= out.toByteArray();
+    var run= tools.ZipList.heads(zip, UTF_8).orElseThrow().get("in/run.sh").line();
+    zip[run+5]= 3;
+    zip[run+40]= (byte)0xED;
+    zip[run+41]= (byte)0x81;
+    var files= tmp.resolve("files");
+    Fs.ensureDir(files);
+    Fs.write(files.resolve("one.zip"), zip);
+    Files.createLink(files.resolve("again.zip"), files.resolve("one.zip"));
+    var edit= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf.dataEdit";
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+P: { #(name: base.Str): base.FsPath -> base.FsPaths.fromStr(`%2$s`+name+`"`) }
+A: Main{sys -> Block#
+  .do{ sys.%1$s.move(P#"one.zip//in/run.sh", P#"one.zip//in/go2.sh") }
+  .do{ sys.%1$s.move(P#"one.zip//a.txt", P#"again.zip//b.txt") }
+  .return{ sys.out.println "end" }
+  }
+""".formatted(edit, "Str:\""+files+java.io.File.separator));
+    utils.Err.strCmp("end\n", main(root, List.of()));
+    var after= tools.ZipList.marked(Fs.readAllBytes(files.resolve("one.zip")), _ -> false);
+    var before= tools.ZipList.marked(zip, _ -> false);
+    assertEquals(List.of("caf\u00C3\u00A9.txt", "in/go2.sh", "b.txt"), List.copyOf(tools.ZipList.heads(after, ISO_8859_1).orElseThrow().keySet()));
+    Map.of("in/run.sh", "in/go2.sh", "a.txt", "b.txt", "caf\u00C3\u00A9.txt", "caf\u00C3\u00A9.txt").forEach((o, n) -> assertEquals(withName(raw(before, o), n), raw(after, n)));
+  }
+  /// raw, with name in place of the old name of the same length.
+  static String withName(String raw, String name){
+    var line= raw.lastIndexOf("PK\1\2")+46;
+    return raw.substring(0, 30)+name+raw.substring(30+name.length(), line)+name+raw.substring(line+name.length());
+  }
   static boolean saysUtf8(byte[] zip, String name){ return (zip[new String(zip, ISO_8859_1).lastIndexOf(name)-46+9] & 8) != 0; }
   @Test void aNameInAZipIsTheBytesOfThatName(@TempDir Path tmp) throws IOException{
     var dos= "dos\u0082.txt";
