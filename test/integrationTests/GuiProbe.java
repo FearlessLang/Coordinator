@@ -80,6 +80,7 @@ public final class GuiProbe{
       if (mode.equals("icon")){ icon(); return; }
       if (mode.equals("below")){ below(frame); return; }
       if (mode.equals("caret")){ caret(frame); return; }
+      if (mode.equals("lines")){ lines(frame); return; }
       type(render, frame);
     }
     catch (Throwable t){ throw new Error(t); }
@@ -198,6 +199,15 @@ public final class GuiProbe{
     for (var a : areas){
       var c= (Rectangle) method(a, "caretRect").invoke(a);
       System.out.println("GuiProbe "+Math.max(0, c.x + c.width - (int) get(a, "left") - (int) method(a, "viewW").invoke(a)));
+    }
+  }
+  static void lines(Object frame) throws ReflectiveOperationException{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    for (var a : areas){
+      int widest= 0;
+      for (var l : (List<?>) get(a, "lines")){ widest = Math.max(widest, (int) method(l, "w").invoke(l)); }
+      System.out.println("GuiProbe "+Math.max(0, widest - (int) method(a, "viewW").invoke(a)));
     }
   }
   static void send(Object frame, String method, int id, int modifiers, int x, int y) throws ReflectiveOperationException{
