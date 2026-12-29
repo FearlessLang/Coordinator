@@ -178,7 +178,7 @@ public final class Backend{
       .append("  static{ _base.NativeLocale.force(); _base.Util.installParentLifeline(); }\n")
       .append("  static final String[] all= ").append(all).append(";\n")
       .append("  public static final String autoloadedAssets= ").append(LiteralDeclarations.javaString(assets)).append(";\n")
-      .append("  public static void main(String[] args){ var ok= true; for (String n: args.length == 0 ? all : args){ ok&= run(n); } System.exit(ok ? 0 : 1); }\n")
+      .append("  public static void main(String[] args){ var ok= true; for (String n: args.length == 0 ? all : args){ ok&= run(n); } _base.Util.end(ok); }\n")
       .append("  static boolean run(String n){\n");
     mains.forEach((n,iface) -> sb
       .append("    if (n.equals(\"").append(n).append("\")){ _base._FluentGUI.startMain(n, ").append(defaultIcons.get(n)).append(".instance); return _base.Util.topLevel(()->")

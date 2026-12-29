@@ -1148,8 +1148,33 @@ zeroMemo
     var objects= probe(tmp, project, "alloc").stream().filter(l -> l.startsWith("io.github.humbleui.") || l.startsWith("java.lang.String ")).map(l -> l+"\n");
     utils.Err.strCmp(title+expected, title+objects.collect(Collectors.joining()));
   }
-  @Test void aMainWithAWindowEndsWhenItsMainMethodEnds(@TempDir Path tmp) throws IOException{
-    assertEquals(List.of("true"), probe(tmp, "testGuiStill", "ends"));
+  @Test void theJvmOfAMainWithAWindowEndsWhenItsThreadsEnd(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("false"), probe(tmp, "testGuiStill", "ends"));
+  }
+  @Test void theJvmOfAMainWithAWindowAndAnErrorEndsWhenItsThreadsEnd(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Error as Error;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Fails: Main{ sys -> Block#(sys.gui.run{f -> f.title "fails" .virtualPixelSpace(WidthNat#400, HeightNat#200).content.pane{::}}, Error.msg "boom") }
+""");
+    assertEquals(List.of("false"), probe(tmp, root, "ends"));
+    assertEquals(List.of(1), exitCodes);
+  }
+  @Test void theJvmOfAMainStartedWithAnInfoAndWithAWindowEndsWhenItsThreadsEnd(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
+use base.Block as Block;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Child: InfoMain{ sys, arg -> Block#(sys.gui.run{f -> f.title "child" .virtualPixelSpace(WidthNat#400, HeightNat#200).content.pane{::}}, arg) }
+Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "result", {})), {}, {}, {is -> sys.out.println("GuiProbe " + (is.get 0 .getMsg))}) }
+""");
+    assertEquals(List.of("false", "result"), probe(tmp, root, "ends"));
   }
   @Test void aStillLabelAndButtonAllocateNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStill", "io.github.humbleui.skija.Matrix33 1\n");
