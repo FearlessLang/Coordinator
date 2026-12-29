@@ -7,7 +7,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.attribute.PosixFilePermission.OWNER_WRITE;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -39,10 +38,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import tools.Fs;
+import tools.ReadZip;
 import userMessages.Report;
 import utils.Bug;
 import utils.Join;
@@ -399,15 +398,13 @@ public final class Fix{
   }
   private boolean zip(Dir d, String name, String path){
     var full= path+name;
-    var tooBig= d instanceof Disk disk && Fs.of(() -> Files.size(disk.at(name))) > ZipLocator.maxBytes;
+    var tooBig= d instanceof Disk disk && Fs.of(() -> Files.size(disk.at(name))) > ReadZip.maxBytes;
     if (tooBig){ away(d, name, path); return true; }
     var bytes= d.read(name);
-    var heads= ZipLocator.heads(bytes).filter(m -> m.values().stream().noneMatch(ZipLocator.Head::link));
-    var read= heads.flatMap(_ -> read(bytes));
-    var all= new ArrayList<>(read.orElse(List.of()).stream().map(e -> new Stored(storedName(e.name), heads.map(m -> m.get(e.name).utc()).orElse(0L), e.bytes)).filter(e -> !e.name.equals("/")).toList());
+    var read= read(bytes);
+    var all= new ArrayList<>(read.orElse(List.of()).stream().map(e -> new Stored(storedName(e.name), e.time, e.bytes)).filter(e -> !e.name.equals("/")).toList());
     var names= all.stream().map(Stored::name).toList();
-    var noZip= read.isEmpty() || read.get().isEmpty() && !new String(bytes, ISO_8859_1).startsWith("PK\5\6");
-    if (noZip || depth>ZipEntry.maxZipNesting || !namesOk(names)){ away(d, name, path); return true; }
+    if (read.isEmpty() || depth>ZipEntry.maxZipNesting || !namesOk(names)){ away(d, name, path); return true; }
     var lines= new ArrayList<String>();
     if (!names.equals(read.get().stream().map(Stored::name).toList())){ lines.add("Fixed the stored names of "+full); }
     try{ new Fix(lines::add, depth+1, fixFolder).dir(new Zip(all, ""), full.substring(0, full.length()-4)+"/"); }
@@ -432,14 +429,16 @@ public final class Fix{
     return IntStream.range(0, name.length()).filter(i -> name.charAt(i) == '/').mapToObj(i -> name.substring(0, i));
   }
   private static Optional<List<Stored>> read(byte[] bytes){
-    var res= new ArrayList<Stored>();
-    try (var zin= new ZipInputStream(new ByteArrayInputStream(bytes), UTF_8)){
-      for (var e= zin.getNextEntry(); e != null; e = zin.getNextEntry()){
-        res.add(new Stored(e.getName(), 0, zin.readAllBytes()));
+    try{
+      var res= new ArrayList<Stored>();
+      for (var e : ReadZip.list(bytes)){
+        var name= ReadZip.text(e.name());
+        if (e.link() || name.isEmpty()){ return Optional.empty(); }
+        res.add(new Stored(name.get(), e.utc(), ReadZip.content(bytes, e)));
       }
+      return Optional.of(res);
     }
-    catch (IOException | IllegalArgumentException _){ return Optional.empty(); }
-    return Optional.of(res);
+    catch (ReadZip.BadZip _){ return Optional.empty(); }
   }
   private static byte[] write(List<Stored> all){
     var res= new ByteArrayOutputStream();

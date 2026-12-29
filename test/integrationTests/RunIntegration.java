@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 import java.util.Optional;
 import java.util.Random;
@@ -2711,6 +2712,80 @@ Terminate Name(hello)
     finally{
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
+  }
+  @Test void aRunningProgramReadsAZipWithTheReaderOfTheCompiler(){
+    var commons= ResolveResource.stLibPath.getParent().resolveSibling("Commons").resolve("src").resolve("tools").resolve("ReadZip.java");
+    assertEquals(Fs.readUtf8(commons).replace("package tools;", "package _base;"), Fs.readUtf8(ResolveResource.stLibRTPath.resolve("ReadZip.java")));
+  }
+  static final String wholeFs= "sys.nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf";
+  static byte[] zipOf(String... names){
+    var res= new ByteArrayOutputStream();
+    Fs.ofV(() -> {
+      try (var z= new ZipOutputStream(res)){ for (var n : names){ z.putNextEntry(new ZipEntry(n)); z.write(("content of "+n).getBytes(UTF_8)); } }
+    });
+    return res.toByteArray();
+  }
+  static byte[] inLastName(byte[] zip, String from, String to){
+    var s= new String(zip, ISO_8859_1);
+    return (s.substring(0, s.lastIndexOf(from))+to+s.substring(s.lastIndexOf(from)+from.length())).getBytes(ISO_8859_1);
+  }
+  static int listLine(byte[] zip, String name){ return new String(zip, ISO_8859_1).lastIndexOf(name)-46; }
+  @Test void aProgramRefusesAZipThatShowsDifferentFilesToDifferentTools(@TempDir Path tmp){
+    var link= zipOf("a.txt", "link");
+    link[listLine(link, "link")+41]= (byte)0xA1;
+    var zips= new TreeMap<>(Map.of(
+      "good.zip", zipOf("a.txt", "b.txt"), "dots.zip", zipOf("a.txt", "../evil.txt"), "root.zip", zipOf("a.txt", "/evil.txt"), "both.zip", zipOf("a.txt", "p", "p/b.txt"),
+      "link.zip", link, "list.zip", inLastName(zipOf("a.txt", "b.txt"), "b.txt", "c.txt"), "twice.zip", new String(zipOf("a.txt", "b.txt"), ISO_8859_1).replace("b.txt", "a.txt").getBytes(ISO_8859_1)));
+    Fs.ensureDir(tmp.resolve("zips"));
+    zips.forEach((n, b) -> Fs.of(() -> Fs.write(tmp.resolve("zips").resolve(n), b)));
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Void as Void;
+Read: { #(sys: mut base.System, path: base.Str): Void -> sys.try#(sys.iso.close, {t -> Block#
+  .openIso u = t
+  .return{ %s.dataRead.readBytes(base.FsPaths.fromStr path, "", "a.txt").size }
+  }).run{ .ok n -> sys.out.println("read "+(n.str)); .info i -> sys.out.println((i.getMap.get "info").getMsg.split("" |).get 1) } }
+A: Main{sys -> Block#
+%s  .return{Void}
+  }
+""".formatted(wholeFs.replace("sys.", "u."), zips.keySet().stream().map(n -> "  .do{ Read#(sys, `"+tagged(tmp.resolve("zips").resolve(n))+"`) }\n").collect(Collectors.joining())));
+    utils.Err.strCmp("""
+cannot be read: "p" is both a file and a folder.
+cannot be read: it holds the name "../evil.txt".
+read 16
+cannot be read: "link" is a symbolic link.
+cannot be read: it is cut or damaged: the list at its end does not match its entries.
+cannot be read: it holds the name "/evil.txt".
+cannot be read: it holds the name "a.txt" more than once.
+""", main(root, List.of()));
+  }
+  static String tagged(Path p){ return "Str:\""+p+"\""; }
+  @Test void aFileWrittenInAZipLeavesEveryOtherFileOfThatZipAsItWas(@TempDir Path tmp) throws IOException{
+    var before= new String(zipOf("a.txt", "cafX.txt", "run.sh"), ISO_8859_1).replace("cafX.txt", "caf\u0082.txt").getBytes(ISO_8859_1);
+    before[listLine(before, "run.sh")+5]= 3;
+    before[listLine(before, "run.sh")+40]= (byte)0xED;
+    before[listLine(before, "run.sh")+41]= (byte)0x81;
+    var zip= tmp.resolve("some.zip");
+    Fs.write(zip, before);
+    var write= "  .do{ "+wholeFs+".dataEdit.writeBytes(base.FsPaths.fromStr `"+tagged(zip)+"`, \"\", \"%s\", \"%s\".u.utf8) }\n";
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+A: Main{sys -> Block#
+%s  .return{ sys.out.println(%s.dataRead.readBytes(base.FsPaths.fromStr `%s`, "", "a.txt").size) }
+  }
+""".formatted(write.formatted("new/b.txt", "new"), wholeFs, tagged(zip)));
+    utils.Err.strCmp("16\n", main(root, List.of()));
+    var after= Fs.readAllBytes(zip);
+    var list= listLine(before, "a.txt");
+    var listLength= before.length-22-list;
+    assertArrayEquals(Arrays.copyOf(before, list), Arrays.copyOf(after, list));
+    var newList= listLine(after, "a.txt");
+    assertArrayEquals(Arrays.copyOfRange(before, list, list+listLength), Arrays.copyOfRange(after, newList, newList+listLength));
+    var names= new ArrayList<String>();
+    for (var e : tools.ReadZip.entries(after)){ names.add(e.name()+": "+new String(tools.ReadZip.content(after, e), UTF_8)); }
+    assertEquals(List.of("a.txt: content of a.txt", "caf\u0082.txt: content of cafX.txt", "run.sh: content of run.sh", "new/b.txt: new"), names);
   }
   @Test void theInfoOfAPathWritesTheNameOfTheGroupAsFsPathWritesAPath(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """

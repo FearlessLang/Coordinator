@@ -77,8 +77,26 @@ We check this so that you[###]
   private static byte[] rawDuplicateEntryZip(String name, String content1, String content2){
     var out= new ByteArrayOutputStream();
     writeLocalEntry(out, name, content1);
+    var second= out.size();
     writeLocalEntry(out, name, content2);
+    var list= out.size();
+    writeListLine(out, name, content1, 0);
+    writeListLine(out, name, content2, second);
+    var size= out.size()-list;
+    writeInt(out, 0x06054b50L);
+    writeInt(out, 0); writeShort(out, 2); writeShort(out, 2);
+    writeInt(out, size); writeInt(out, list); writeShort(out, 0);
     return out.toByteArray();
+  }
+  private static void writeListLine(ByteArrayOutputStream out, String name, String content, int at){
+    var data= content.getBytes(UTF_8);
+    var crc= new CRC32(); crc.update(data);
+    writeInt(out, 0x02014b50L);
+    writeShort(out, 20); writeShort(out, 20); writeShort(out, 0); writeShort(out, 0); writeShort(out, 0); writeShort(out, 0x21);
+    writeInt(out, crc.getValue()); writeInt(out, data.length); writeInt(out, data.length);
+    writeShort(out, name.length()); writeShort(out, 0); writeShort(out, 0); writeShort(out, 0); writeShort(out, 0); writeInt(out, 0);
+    writeInt(out, at);
+    out.writeBytes(name.getBytes(UTF_8));
   }
   private static void writeLocalEntry(ByteArrayOutputStream out, String name, String content){
     var nameBytes= name.getBytes(UTF_8);
