@@ -36,7 +36,7 @@ public final class ZipLocator{
     }
   }
   private static List<String> reqHeaders(Path diskZip, List<String> steps, byte[] bytes, List<String> names){
-    var heads= ZipList.heads(bytes!=null ? bytes : Fs.of(() -> Fs.readAllBytes(diskZip))).orElseThrow(() -> Report.zipCentralDirectory(diskZip, steps));
+    var heads= ZipList.heads(bytes!=null ? bytes : Fs.of(() -> Fs.readAllBytes(diskZip)), UTF_8).orElseThrow(() -> Report.zipCentralDirectory(diskZip, steps));
     var now= System.currentTimeMillis();
     heads.forEach((n, h) -> {
       if (h.link()){ throw Report.zipSymbolicLink(diskZip, steps, n); }
