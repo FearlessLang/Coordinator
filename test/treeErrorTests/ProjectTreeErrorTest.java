@@ -267,7 +267,6 @@ Package name: "rank"
   @Test void ambiguousPackageSegmentMessageMustNameTheActualCandidates(){
     record FakeRef(String fearPath) implements SourceOracle.Ref{
       @Override public byte[] loadBytes(){ return new byte[0]; }
-      @Override public long lastModified(){ return 0; }
       @Override public String toString(){ return fearPath; }
     }
     SourceOracle.Ref file= new FakeRef("fear:/src/x/y/bar.fear"); // deliberately unrelated to the candidates below

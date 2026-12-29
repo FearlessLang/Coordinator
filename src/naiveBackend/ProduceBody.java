@@ -28,8 +28,7 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
   private String optCast(T t){
     if (!(t instanceof T.RCC rcc)){ return ""; }
     var n= rcc.c().name();
-    var lit= n.pkgName().equals("base") && LiteralDeclarations.isPrimitiveLiteral(n.simpleName());
-    return "("+b.typeName(lit ? LiteralDeclarations.superLiteral(n) : n, place)+")";
+    return "("+b.typeName(LiteralDeclarations.isPrimitiveLiteral(n.simpleName()) ? LiteralDeclarations.superLiteral(n) : n, place)+")";
   }
   void emitE(E e){ switch (e){
     case X x -> sb.a(b.encodeTrailingPrimes(x.name())+"$");
@@ -39,10 +38,8 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
   };}
   private void emitType(Type t){
     var n= t.type().c().name();
-    var lit= n.pkgName().equals("base") && LiteralDeclarations.isPrimitiveLiteral(n.simpleName());
-    if (!lit){ sb.a(b.typeName(n)+".instance"); return; }
-    var sl= b.typeName(LiteralDeclarations.superLiteral(n));
-    sb.a(sl+"Instance.instance("+LiteralDeclarations.toJavaLiteral(n.simpleName())+")");
+    if (!LiteralDeclarations.isPrimitiveLiteral(n.simpleName())){ sb.a(b.typeName(n)+".instance"); return; }
+    sb.a(b.typeName(LiteralDeclarations.superLiteral(n))+"Instance.instance("+LiteralDeclarations.toJavaLiteral(n.simpleName())+")");
   }
   private void emitCall(Call c){
     var cast= castedReceiverExpr(c.e());
@@ -66,7 +63,7 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
   };}
   private static Stream<String> freeXs(Literal l, M mi){ return mi.e().stream().flatMap(ProduceBody::freeXs).filter(x -> !x.equals(l.thisName()) && !mi.xs().contains(x)); }
   private void emitLit(Literal lit){
-    if (LiteralDeclarations.has(lit.cs(), LiteralDeclarations.captureFree) || freeXs(lit).findAny().isEmpty()){
+    if (freeXs(lit).findAny().isEmpty()){
       b.generateInterface(lit, false, place);
       sb.a(b.decTypeName(lit.name(), place)).a(".instance");
       return;
@@ -79,9 +76,12 @@ volatile java.util.concurrent.ConcurrentHashMap<Object,Entry> _reprCache;
 public Object _reprCacheGet(Object k, java.util.function.Supplier<Object> f, long time){
   var m= _reprCache;
   if (m == null){ synchronized(this){ if (_reprCache == null){ _reprCache= new java.util.concurrent.ConcurrentHashMap<>(); } m= _reprCache; } }
-  var fresh= new Entry();
-  var e= m.putIfAbsent(k,fresh);
-  if (e == null){ return fresh.computeNow(f); }
+  var e= m.get(k);
+  if (e == null){
+    var fresh= new Entry();
+    e = m.putIfAbsent(k,fresh);
+    if (e == null){ return fresh.computeNow(f); }
+  }
   return e.joinWait(time,f);
 }
 public void _reprCacheFlush(){ var m= _reprCache; if (m != null){ m.clear(); } }

@@ -43,6 +43,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import tools.Fs;
+import tools.ZipList;
 import userMessages.Report;
 import utils.Bug;
 import utils.Join;
@@ -399,12 +400,12 @@ public final class Fix{
   }
   private boolean zip(Dir d, String name, String path){
     var full= path+name;
-    var tooBig= d instanceof Disk disk && Fs.of(() -> Files.size(disk.at(name))) > ZipLocator.maxBytes;
+    var tooBig= d instanceof Disk disk && Fs.of(() -> Files.size(disk.at(name))) > ZipList.maxBytes;
     if (tooBig){ away(d, name, path); return true; }
     var bytes= d.read(name);
-    var times= ZipLocator.times(bytes);
-    var read= times.flatMap(_ -> read(bytes));
-    var all= new ArrayList<>(read.orElse(List.of()).stream().map(e -> new Stored(storedName(e.name), times.map(m -> m.get(e.name)).orElse(0L), e.bytes)).filter(e -> !e.name.equals("/")).toList());
+    var heads= ZipList.heads(bytes, UTF_8).filter(m -> m.values().stream().noneMatch(ZipList.Head::link));
+    var read= heads.flatMap(_ -> read(bytes));
+    var all= new ArrayList<>(read.orElse(List.of()).stream().map(e -> new Stored(storedName(e.name), heads.map(m -> m.get(e.name).utc()).orElse(0L), e.bytes)).filter(e -> !e.name.equals("/")).toList());
     var names= all.stream().map(Stored::name).toList();
     var noZip= read.isEmpty() || read.get().isEmpty() && !new String(bytes, ISO_8859_1).startsWith("PK\5\6");
     if (noZip || depth>ZipEntry.maxZipNesting || !namesOk(names)){ away(d, name, path); return true; }

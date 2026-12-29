@@ -16,7 +16,7 @@ import utils.Join;
 
 public final class ApiJson{
   //Note: we keep the _names reached from public names, because they can still be needed since they can appear as meth signatures or subtypes and type system need to reason on them, even if cannot be used by name outside pkg
-  public static String toJson(List<Literal> core){ return arr(api(core).values().stream().map(ApiJson::typeJ)); }
+  public static String toJson(List<Literal> core){ return arr(api(core).values().stream().map(ApiJson::typeJ).sorted()); }
   public static Map<TName,Literal> api(List<Literal> core){
     var all= AllLs.of(core);
     var res= new HashMap<TName,Literal>();

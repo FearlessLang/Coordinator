@@ -19,6 +19,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassTransform;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -28,6 +31,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Instant;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -35,6 +39,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 import java.util.Optional;
 import java.util.Random;
@@ -43,6 +48,7 @@ import java.util.jar.Attributes;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import java.util.function.IntBinaryOperator;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -62,7 +68,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
-import coordinator.CapabilityEnvironment;
 import coordinator.Coordinator;
 import coordinator.MainsInfo;
 import core.E.Literal;
@@ -106,18 +111,13 @@ final class RunIntegration{
     return new Coordinator(){
       @Override public Path modsPath(){ return ResolveResource.coordinatorJars; }
       @Override public Optional<Path> baseCachePath(){ return Optional.of(baseCache); }
-      @Override public Path stdLibBase(){ return ResolveResource.stLibPath; }
-      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
+      @Override public void backend(BackendTools tools){
         duringCompile.run();
-        Coordinator.super.backend(pkgName, core, oracle, other, capabilities);
-      }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return BackendTools.of(pkgName, oracle, other, core, project.resolve(Coordinator.outDir), baseCachePath(), ResolveResource.stLibRTPath, capabilities);
+        Coordinator.super.backend(tools);
       }
       @Override public String runAllMains(Path p, Path stdLibBase, String pkgName) throws InterruptedException{
-        return Coordinator.runMains(Push.of(Coordinator.runData(p, stdLibBase), jvmArgs), Push.of(p.resolve(Coordinator.outDir), sharedClasspath()), "_"+pkgName+".Main", this::mainEnded);
+        return Coordinator.runMains(Push.of(Coordinator.runData(p, stdLibBase), jvmArgs), Push.of(p.resolve(Coordinator.outDir), sharedClasspath()), "_"+pkgName+".Main", exitCodes::add);
       }
-      @Override public void mainEnded(int exitCode){ exitCodes.add(exitCode); }
     };
   }
   static void compile(Coordinator c, Path root){
@@ -426,6 +426,53 @@ top level main
 """, run("mainInMethod"));
   }
   @Test void testingStandardLibrary(){ testOk("testingStandardLibrary");}
+  private void runsInAHeapNeverFreed(Path tmp, String checks){
+    var root= unitTestsProject(tmp, """
+use base.UnitTests as UnitTests;
+use base.List as List;
+use base.Nat as Nat;
+use base.Block as Block;
+use base.Infos as Infos;
+use base.OrderHashBy as OrderHashBy;
+UpTo: { #(n: Nat): List[Nat] -> (0 =~~= (n - 1)).flow.list }
+Cell: { read .x: Nat; read .y: Nat }
+Cells: { #(n: Nat): List[Cell] -> UpTo#n .flow.map{i -> this.of(i.getRem 200, i.getTruncDiv 200)}.list; .of(x: Nat, y: Nat): Cell -> { .x -> x; .y -> y } }
+ByX: OrderHashBy[Cell,Nat] { # c -> c.x }
+ByY: OrderHashBy[Cell,Nat] { # c -> c.y }
+MyTests: UnitTests {::
+%s  }
+""".formatted(checks));
+    utils.Err.strCmp("", main(root, List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError")));
+  }
+  @Test void flowDistinctAllocatesInProportionToTheElements(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{UpTo#20_000 .flow.distinct{::}.size.assertEq 20_000}
+  .check{UpTo#20_000 .flow.distinctMut{::}.size.assertEq 20_000}
+"""); }
+  @Test void flowMappingAllocatesInProportionToTheElements(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{UpTo#20_000 .flow.mapping({::}, {.key n -> n; .elem n -> n}).size.assertEq 20_000}
+"""); }
+  @Test void biFlowMappingAllocatesInProportionToThePairs(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{UpTo#20_000 .flow.with(UpTo#20_000 .flow).mapping({::}, {.key k, _ -> k; .elem _, e -> e}).size.assertEq 20_000}
+"""); }
+  @Test void infosFromStrOfAMapAllocatesInProportionToTheText(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Infos.fromStr("{" + (UpTo#10_000 .flow.map{n -> `"` + n + `":"v"`}.join ",") + "}").getMap.size.assertEq 10_000}
+"""); }
+  @Test void theSumOfTwoInfoMapsAllocatesInProportionToTheirKeys(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Block#
+    .let i= {Infos.fromStr("{" + (UpTo#10_000 .flow.map{n -> `"` + n + `":"v"`}.join ",") + "}")}
+    .return{(i + i).getMap.size.assertEq 10_000}
+    }
+"""); }
+  @Test void eSetRemoveOfTheCellsOfAGridAllocatesInProportionToTheRemovedCells(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Block#
+    .let s= {Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY)}
+    .do{Cells#20_000 .flow.for(s, {cells, c -> cells.remove c .void})}
+    .return{s.size.assertEq 0}
+    }
+"""); }
+  @Test void eSetRemoveIfOfTheCellsOfAGridAllocatesInProportionToTheCells(@TempDir Path tmp){ runsInAHeapNeverFreed(tmp, """
+  .check{Cells#20_000 .flow.eSet({c -> c}, ByX.thenHash ByY).removeIf{c -> c.x < 100}.size.assertEq 10_000}
+"""); }
   //every main runs under base.NoManager, Child and Failing on their own first; every process Parent starts keeps that attenuator and adds its own
   //Failing run as a new process prints nothing: its Info reaches Parent, which prints it
   @Test void testProcessAttenuation(){
@@ -534,7 +581,7 @@ Waiter: Main{sys -> Block#
     utils.Err.strCmp("", out);
   }
   @Test void drawingIsTheDrawingLineOfThisMachine(@TempDir Path tmp) throws InterruptedException{
-    var line= coordinator(tmp).drawing();
+    var line= Coordinator.runMains(List.of("--enable-native-access=ALL-UNNAMED"), coordinator(tmp).sharedClasspath(), "_base.Vk", _ -> {}).strip();
     utils.Err.strCmp(line.startsWith("CPU: ") ? "CPU: [###]." : "Vulkan on \"[###]\" ([###], Vulkan [###]).", line);
   }
   @Test void testDocs(){
@@ -572,13 +619,9 @@ App:Main{s->Debug#("hi")}
     return new Coordinator(){
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
-      @Override public Path stdLibBase(){ return base.stdLibBase(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return base.backendTools(pkgName, oracle, other, core, capabilities);
-      }
-      @Override public List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, CapabilityEnvironment capabilities, Consumer<Runnable> writes){
+      @Override public List<Literal> frontend(String pkgName, List<Ref> files, SourceOracle oracle, OtherPackages other, Map<String,String> vres, Path out, boolean testable, Consumer<Runnable> writes){
         frontends.add(pkgName);
-        return Coordinator.super.frontend(pkgName, files, oracle, other, vres, capabilities, writes);
+        return Coordinator.super.frontend(pkgName, files, oracle, other, vres, out, testable, writes);
       }
     };
   }
@@ -919,13 +962,9 @@ Cases:{
     compile(new Coordinator(){
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
-      @Override public Path stdLibBase(){ return base.stdLibBase(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return base.backendTools(pkgName, oracle, other, core, capabilities);
-      }
-      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
-        new Backend(genJava, base.backendTools(pkgName, oracle, other, core, capabilities)).produceJavaCode();
-        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+pkgName+".jar"), "");
+      @Override public void backend(BackendTools tools){
+        new Backend(genJava, tools).produceJavaCode();
+        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+tools.pkgName()+".jar"), "");
       }
     }, root);
     var got= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile).sorted().map(p -> p.getFileName()+(Fs.readUtf8(p).contains("_base.OnlyImmCapture") ? " only imm" : "")).toList());
@@ -965,13 +1004,9 @@ Applog: FileLog{}
     compile(new Coordinator(){
       @Override public Path modsPath(){ return base.modsPath(); }
       @Override public Optional<Path> baseCachePath(){ return base.baseCachePath(); }
-      @Override public Path stdLibBase(){ return base.stdLibBase(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return base.backendTools(pkgName, oracle, other, core, capabilities);
-      }
-      @Override public void backend(String pkgName, List<Literal> core, SourceOracle oracle, OtherPackages other, CapabilityEnvironment capabilities){
-        new Backend(genJava, base.backendTools(pkgName, oracle, other, core, capabilities)).produceJavaCode();
-        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+pkgName+".jar"), "");
+      @Override public void backend(BackendTools tools){
+        new Backend(genJava, tools).produceJavaCode();
+        Fs.writeUtf8(root.resolve(Coordinator.outDir).resolve("_"+tools.pkgName()+".jar"), "");
       }
     }, root);
     var logFiles= Fs.walk(genJava, s -> s.filter(Fs::isRegularFile)
@@ -982,6 +1017,16 @@ Applog: FileLog{}
 """, Join.of(logFiles, "", "\n", "\n"));
   }
   @Test void testAssets(){ testOk("testAssets");}
+  @Test void aPackageWith3000TextAssetsReadsItsLastOne(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Debug as Debug;
+use base.StrCleaners as StrCleaners;
+App:Main{s->Debug#(NotesNote2999.readStr(s.assetRead, StrCleaners.utf8))}
+""");
+    IntStream.range(0, 3000).forEach(i -> Fs.writeUtf8(root.resolve("_p", "notes", "note"+i+".txt"), "text "+i));
+    utils.Err.strCmp("text 2999\n", main(root, List.of()));
+  }
   private Path theOneLogFile(Path dir, String prefix) throws IOException{
     try (var files= Fs.list(dir)){
       var found= files.filter(p -> p.getFileName().toString().startsWith(prefix)).toList();
@@ -1085,7 +1130,7 @@ zeroMemo
     m.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
     m.getMainAttributes().putValue("Premain-Class", GuiProbe.class.getName());
     try (var out= new JarOutputStream(Files.newOutputStream(jar), m)){
-      for (var c : List.of(GuiProbe.class, GuiProbe.Step.class)){
+      for (var c : List.of(GuiProbe.class, GuiProbe.Step.class, GuiProbe.Ready.class)){
         var name= c.getName().replace('.', '/')+".class";
         out.putNextEntry(new ZipEntry(name));
         try (var in= c.getClassLoader().getResourceAsStream(name)){ in.transferTo(out); }
@@ -1093,14 +1138,18 @@ zeroMemo
     }
     return jar;
   }
-  List<String> probe(Path tmp, String project, String mode) throws IOException{
-    var out= main(freshIntegrationRoot(project), List.of("-XX:-DoEscapeAnalysis", "-javaagent:"+probeJar(tmp)+"="+mode));
+  List<String> probe(Path tmp, String project, String mode) throws IOException{ return probe(tmp, freshIntegrationRoot(project), mode); }
+  List<String> probe(Path tmp, Path root, String mode) throws IOException{
+    var out= main(root, List.of("-XX:-DoEscapeAnalysis", "-javaagent:"+probeJar(tmp)+"="+mode));
     return out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l.substring("GuiProbe ".length())).toList();
   }
   void stillFrameAllocates(Path tmp, String project, String expected) throws IOException{
     var title= "The objects of Skija and the strings that a frame of the still window of "+project+" allocates:\n";
     var objects= probe(tmp, project, "alloc").stream().filter(l -> l.startsWith("io.github.humbleui.") || l.startsWith("java.lang.String ")).map(l -> l+"\n");
     utils.Err.strCmp(title+expected, title+objects.collect(Collectors.joining()));
+  }
+  @Test void aMainWithAWindowEndsWhenItsMainMethodEnds(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("true"), probe(tmp, "testGuiStill", "ends"));
   }
   @Test void aStillLabelAndButtonAllocateNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStill", "io.github.humbleui.skija.Matrix33 1\n");
@@ -1114,6 +1163,15 @@ zeroMemo
   @Test void theStillCornerOfAnUndecoratedWindowAllocatesNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStillUndecorated", "io.github.humbleui.skija.Matrix33 1\n");
   }
+  @Test void theFilesOfAWindowInTheSharedTemporaryFolderAreReadableByTheOtherUsersOfTheMachine(@TempDir Path tmp) throws IOException{
+    if (Fs.isWindows()){ return; }
+    var shared= tmp.resolve("shared");
+    Fs.ensureDir(shared);
+    main(freshIntegrationRoot("testGuiStill"), List.of("-Djava.io.tmpdir="+shared, "-javaagent:"+probeJar(tmp)+"=below"));
+    var refused= Fs.walk(shared, s -> s.filter(p -> othersRead(p) != othersRead(shared)).map(p -> shared.relativize(p).toString()).sorted().toList());
+    assertEquals(List.of(), refused);
+  }
+  static boolean othersRead(Path p){ return Fs.of(() -> Files.getPosixFilePermissions(p)).contains(PosixFilePermission.OTHERS_READ); }
   @Test void typingInALongLineTakesTimeProportionalToTheLineAndRenderingItDoesNot(@TempDir Path tmp) throws IOException{
     var nanos= probe(tmp, "testGuiLongLine", "type").stream().collect(Collectors.toMap(l -> l.substring(0, l.lastIndexOf(' ')), l -> Long.parseLong(l.substring(l.lastIndexOf(' ') + 1))));
     var areas= List.of("the text area that does not wrap", "the text area that wraps");
@@ -1125,13 +1183,44 @@ zeroMemo
     double rendering= nanos.get("render 81920") / (double) nanos.get("render 10240");
     assertTrue(rendering < 2, () -> "Rendering a frame of testGuiLongLine takes "+rendering+" times as long when its text areas hold a line of 81920 characters as when they hold a line of 10240 characters.\nA text area draws only the glyphs it shows: about as long; the test fails at 2 times.");
   }
+  @Test void aDragItsReleaseAndAnExitAreGivenThePositionOfThePointerAlsoOverTheFearlessCornerAndOutsideTheWindow(@TempDir Path tmp) throws IOException{
+    var out= main(freshIntegrationRoot("testGuiPointer"), List.of("-javaagent:"+probeJar(tmp)+"=pointer")).lines().toList();
+    var drag= out.stream().filter(l -> l.startsWith("dragged ") || l.startsWith("released ")).toList();
+    assertEquals(List.of("dragged to +100 +100", "dragged to -100 +100", "dragged to +10 +5", "released at +10 +5"), drag);
+    assertEquals("exited at +420 +110", out.stream().filter(l -> l.startsWith("exited ")).toList().getLast());
+  }
+  @Test void aTextAreaWithATextAndThenAnAppendShowsItsLastLine(@TempDir Path tmp) throws IOException{
+    var title= "The virtual pixels of the text of the text area of testGuiAppend that are below its view:\n";
+    utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiAppend", "below")));
+  }
+  @Test void aDragHeldPastTheLeftEdgeOfATextAreaThatDoesNotWrapSelectsNothingOfTheLineBefore(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("second line"), probe(tmp, "testGuiDragText", "hold"));
+  }
+  @Test void aDragPastTheLeftEdgeOfATextAreaThatDoesNotWrapSelectsToTheStartOfTheLineAlsoWhenReleasedAtOnce(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("second line"), probe(tmp, "testGuiDragText", "flick"));
+  }
+  @Test void aButtonDoesNotRunWhenThePointerIsReleasedOverThePartThatItsPaneDoesNotShow(@TempDir Path tmp) throws IOException{
+    var out= main(freshIntegrationRoot("testGuiClippedButton"), List.of("-javaagent:"+probeJar(tmp)+"=clipped"));
+    assertEquals(List.of("chosen", "released at 40", "released at 90"), out.lines().filter(l -> l.equals("chosen") || l.startsWith("released at ")).toList());
+  }
+  @Test void theSpacesOfATextAreaThatWrapsGoOnANewLineAsLettersDo(@TempDir Path tmp) throws IOException{
+    var title= "The virtual pixels of the widest displayed line of the text area of testGuiSpaces that are past the right edge of its view:\n";
+    utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "lines")));
+  }
+  @Test void theCaretAfterTheSpacesAtTheEndOfADisplayedLineIsInTheView(@TempDir Path tmp) throws IOException{
+    var title= "The virtual pixels of the caret of the text area of testGuiSpaces that are past the right edge of its view:\n";
+    utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "caret")));
+  }
+  @Test void aPressWhereTheCaretOfAnOffsetIsDrawnLeavesTheCaretThereAlsoInALineOfTwoDirections(@TempDir Path tmp) throws IOException{
+    assertEquals(List.of("each offset is pressed"), probe(tmp, "testGuiHebrewDigits", "presses"));
+  }
   void compileOk(String name){ var project= freshIntegrationRoot(name); compile(coordinator(project), project); }
   @Test void theInteractiveProjectsStillCompile(){
     for (var name : List.of("testGui1", "testGui2", "testGuiImg", "testGuiLive", "testGuiInput", "testGuiText", "testGuiTiles", "testGuiTextLines", "testGuiBusyPaste", "testGuiTabOrder", "testGuiStillFullScreen", "testGuiTranslucent", "testBasketball", "testTicTacToe")){ compileOk(name); }
   }
   // Two assets that generate the same auto-loaded type name (here "foo.txt" and "foo.png",
   // both auto-loading as "Foo") must be rejected end-to-end, before the frontend ever sees
-  // the synthetic autoloaded_assets.fear file, with a message naming the two real files
+  // the synthetic .autoloaded_assets.fear file, with a message naming the two real files
   // instead of blaming a file the user never wrote.
   @Test void assetAutoloadNameCollision(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
@@ -1187,8 +1276,8 @@ Again:Main{s->base.Debug#("again")}
 --- _col.info
 {
   "mains": {
-    "col.Again": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.Hello": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
+    "col.Again": [[], []],
+    "col.Hello": [[], []]
   },
   "attenuators": [],
   "dataRead": [],
@@ -1419,6 +1508,89 @@ imm Cache#(_) error line: [###] in file caching.fear
 imm A13CacheFunction.main(_) error line: 36 in file _p/_rank_app.fear
 """, coordinator(root).main(root, stLib));
   }
+  @Test void aStackTraceNamesTheFramesOfALambdaAfterTheMethodOfTheNamedLiteralItIsWrittenIn(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Error as Error;
+use base.Void as Void;
+use base.Nat as Nat;
+use base.MF as MF;
+Foo:{ .go(n: Nat): Void -> Error.msg "boom" }
+Run:{ #(f: mut MF[Void]): Void -> f# }
+Job:{ .run(n: Nat): Void }
+Capturing:{ .job: Job -> A1:Job{ .run(n) -> Run#{Foo.go(n)} } }
+NotCapturing:{ .job: Job -> A2:Job{ .run(n) -> Run#{Foo.go(5)} } }
+M1:Main{s -> Capturing.job.run(5)}
+M2:Main{s -> NotCapturing.job.run(5)}
+""");
+    utils.Err.strCmp("""
+boom
+imm Foo.go(_) error line: 6 in file _p/_rank_app.fear
+imm A1.run(_) error line: 9 in file _p/_rank_app.fear
+imm Run#(_) error line: 7 in file _p/_rank_app.fear
+imm A1.run(_) error line: 9 in file _p/_rank_app.fear
+imm M1.main(_) error line: 11 in file _p/_rank_app.fear
+boom
+imm Foo.go(_) error line: 6 in file _p/_rank_app.fear
+imm A2.run(_) error line: 10 in file _p/_rank_app.fear
+imm Run#(_) error line: 7 in file _p/_rank_app.fear
+imm A2.run(_) error line: 10 in file _p/_rank_app.fear
+imm M2.main(_) error line: 12 in file _p/_rank_app.fear
+""", coordinator(root).main(root, stLib));
+  }
+  @Test void aStackTraceNamesTheFramesOfAnInheritedMethodOnlyAfterTheTypeThatDeclaresIt(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Error as Error;
+use base.Void as Void;
+Job:{ .run: Void }
+Failing:{ .run: Void -> Error.msg "boom" }
+OneParent:Failing{ }
+TwoParents:Job,Failing{ }
+WithOther:Job,Failing{
+  .other: Void -> this.run;
+  }
+M1:Main{s -> OneParent.run}
+M2:Main{s -> TwoParents.run}
+M3:Main{s -> WithOther.run}
+""");
+    utils.Err.strCmp("""
+boom
+imm Failing.run error line: 5 in file _p/_rank_app.fear
+imm M1.main(_) error line: 11 in file _p/_rank_app.fear
+boom
+imm Failing.run error line: 5 in file _p/_rank_app.fear
+imm M2.main(_) error line: 12 in file _p/_rank_app.fear
+boom
+imm Failing.run error line: 5 in file _p/_rank_app.fear
+imm M3.main(_) error line: 13 in file _p/_rank_app.fear
+""", coordinator(root).main(root, stLib));
+  }
+  @Test void aGroupMayDifferOnlyByCaseFromTheNameOfAFolderOfAssets(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+//@Group "Texts"
+Door:{}
+Hello:Main{s -> base.Debug#("hi")}
+jjj
+_p/texts/foo.txt
+iii
+foo
+""");
+    utils.Err.strCmp("hi\n", coordinator(root).main(root, stLib));
+  }
   @Test void aProcessStartedByAMainWritesIntoTheLogOfThatMain(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
@@ -1443,6 +1615,74 @@ Parent: Main{ sys -> Block#
     var parent= OneOr.of("one log holding the lines of Parent", logs.stream().filter(l -> l.contains("parent before")));
     utils.Err.strCmp("[###] parent before\n[###] child\n[###] parent after\n", parent);
     assertEquals(List.of(), logs.stream().flatMap(String::lines).filter(l -> l.endsWith(" interrupted here")).toList());
+  }
+  @Test void aMainThatLogsAfterAProcessItStartedWritesIntoTheSameLog(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
+use base.Block as Block;
+use base.Log as Log;
+use base.Void as Void;
+Child: InfoMain{ sys, arg -> Block#(Log.log "child", arg) }
+Parent: Main{ sys -> Block#
+  .do{ sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
+  .return{ Log.log "parent after" }
+  }
+""");
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    var logs= Fs.walk(root.resolve(".out").resolve("logs"), s -> s.filter(Fs::isRegularFile).map(Fs::readUtf8).toList());
+    utils.Err.strCmp("[###] child\n[###] parent after\n", OneOr.of("one log holding the line of Child", logs.stream().filter(l -> l.contains("child"))));
+    assertEquals(List.of(), logs.stream().flatMap(String::lines).filter(l -> l.endsWith(" interrupted here")).toList());
+  }
+  @Test void theLogThatOnlyAStartedProcessWritesIsClosedWhenTheProgramEnds(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
+use base.Block as Block;
+use base.Log as Log;
+use base.Void as Void;
+Child: InfoMain{ sys, arg -> Block#(Log.log "child", arg) }
+Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "", {})), {}, {}, {_ -> Void}) }
+""");
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    var logs= Fs.walk(root.resolve(".out").resolve("logs"), s -> s.filter(Fs::isRegularFile).toList());
+    assertEquals(List.of(1L, 1L), logs.stream().map(l -> Fs.readUtf8(l).lines().filter(t -> t.endsWith(" child")).count()).toList());
+    assertEquals(List.of(), logs.stream().map(l -> l.getFileName().toString()).filter("log.log"::equals).toList());
+  }
+  @Test void aProgramThatDoesNotLogLeavesTheLogOfAnInterruptedRunForTheNextProgramThatLogs(@TempDir Path tmp) throws InterruptedException{
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    var program= """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Block as Block;
+use base.FileLog as FileLog;
+PkgLog: FileLog{}
+Quiet: Main{ sys -> Block#(PkgLog, BODY) }
+""";
+    var logs= root.resolve(".out").resolve("logs").resolve("_p");
+    Fs.writeUtf8(logs.resolve("pkg_log.log"), "killed\n");
+    FsDsl.materialize(root, program.replace("BODY", "sys.out.println \"quiet\""));
+    utils.Err.strCmp("quiet\n", coordinator(root).main(root, stLib));
+    assertEquals("killed\n", Fs.readUtf8(logs.resolve("pkg_log.log")));
+    FsDsl.materialize(root, program.replace("BODY", "PkgLog.log \"now\""));
+    utils.Err.strCmp("", coordinator(root).main(root, stLib));
+    var texts= Fs.walk(logs, s -> s.filter(Fs::isRegularFile).sorted().map(Fs::readUtf8).toList());
+    assertEquals(2, texts.size());
+    utils.Err.strCmp("killed\n\n[###] interrupted here\n", texts.getFirst());
+    utils.Err.strCmp("[###] now\n", texts.getLast());
   }
   @Test void anUncaughtErrorShowsAnInfoThatIsNotAMsg(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
@@ -1556,6 +1796,58 @@ computing
 boom
 boom
 """, coordinator(root).main(root, stLib));
+  }
+  @Test void aRememberedFailureStaysTheSameAfterTheCleanersOfTwoFilesThrowIt(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_col/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Block as Block;
+use base.Debug as Debug;
+use base.Str as Str;
+use base.Nat as Nat;
+use base.Info as Info;
+use base.Error as Error;
+use base.Try as Try;
+use base.Cache as Cache;
+use base.CacheF as CacheF;
+use base.System as System;
+use base.TxtFile as TxtFile;
+use base.StrFixer as StrFixer;
+use base.StrCleaners as StrCleaners;
+Letter: CacheF[Nat,Str]{ n -> n.get == 233 ? { .then -> "e"; .else -> Error.msg("no letter for "+(n.get.str)) } }
+LetterOf: { #(n: Nat): Str -> Cache#(n.norm, Letter) }
+Letters: StrFixer{ _, _, _, rejectedValue -> LetterOf#rejectedValue }
+Failure: { #(n: Nat): Info -> Try#{LetterOf#n}.run{ .ok s -> s.info; .info i -> i } }
+Read: { #(s: mut System, f: TxtFile): Info -> Try#(s.iso.close, {t -> Block#
+  .openIso r = t
+  .return{ f.readStr(r.assetRead, StrCleaners.utf8OrElse{Letters}) }
+  }).run{ .ok text -> text.info; .info i -> i } }
+Hello: Main{s -> Block#
+  .do{ Debug#(Failure#8364) }
+  .do{ Debug#(Read#(s, First)) }
+  .do{ Debug#(Read#(s, Second)) }
+  .do{ Debug#(Failure#8364) }
+  .done
+  }
+jjj
+_col/first.txt
+iii
+ab\u20AC
+jjj
+_col/second.txt
+iii
+abc
+d\u20AC
+""");
+    utils.Err.strCmp("""
+"no letter for 8364"
+{"col":"5","line":"1","msg":"no letter for 8364"}
+{"col":"4","line":"2","msg":"no letter for 8364"}
+"no letter for 8364"
+""", main(root, List.of()));
   }
   @Test void aSingletonRunsAZeroArgumentMethodAtEveryCall(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
@@ -1788,6 +2080,34 @@ iii
 hello
 """);
     coordinator(root).main(root, stLib);
+  }
+  @Test void aPackageInsideAFolderOrAZipReadsItsAutoloadedAssets(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+hello.fearless
+iii
+
+jjj
+libs/_folder_kit/_rank_app.fear
+iii
+use base.Main as Main;
+InFolder:Main{s->base.Debug#(Note.readStr(s.assetRead, base.StrCleaners.utf8))}
+jjj
+libs/_folder_kit/note.txt
+iii
+note in a folder
+jjj
+text_kit.zip/_text_kit/_rank_app.fear
+iii
+use base.Main as Main;
+InZip:Main{s->base.Debug#(Note.readStr(s.assetRead, base.StrCleaners.utf8))}
+jjj
+text_kit.zip/_text_kit/note.txt
+iii
+note in a zip
+""");
+    utils.Err.strCmp("note in a folder\nnote in a zip\n", main(root, List.of()));
   }
   // TxtFile/ImageFile are ordinary public types: any Fearless type can implement one and
   // override .path/.diskPath/.zipSteps/.zipEntry/.originalFileName with whatever literal it
@@ -2081,6 +2401,127 @@ milk
       "fear:/raw.bin", "fear:/readme.txt", "fear:/todo/item.txt", "fear:/u16.txt", "fear:/u32.txt", "fear:/w1/b.txt",
       "fear:/wf/new/five.txt", "fear:/wf/one.txt", "fear:/wn/inner/three.txt", "fear:/wz/deep/four.txt", "fear:/wz/deep/two.txt", "fear:/zf/keep.txt", "fear:/zn/keep.txt"), fearPaths(notes));
   }
+  @Test void onlyTheFearlessFileInTheRootFolderOfADataProjectIsHiddenFromAProgram(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as Lists;
+Diary: base.DataEdit{}
+Show: Main{ sys -> Block#
+  .do{ sys.out.println(sys.sync.edit(Diary).paths({}).str{::}) }
+  .do{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("sub")).str{::}) }
+  .do{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("old", "in")).str{::}) }
+  .do{ sys.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("sub", "more.fearless"), "more") }
+  .do{ sys.out.println(sys.sync.edit(Diary).read(Lists#("sub", "more.fearless")).readStr(base.StrCleaners.utf8)) }
+  .do{ sys.sync.edit(Diary).delete(Lists#("sub", "notes.fearless")) }
+  .return{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("sub")).str{::}) }
+  }
+""");
+    var diary= tmp.resolve("diary");
+    FsDsl.materialize(diary, """
+diary.fearless
+iii
+
+jjj
+sub/notes.fearless
+iii
+
+jjj
+sub/notes2.txt
+iii
+two
+jjj
+old.zip/in/notes.fearless
+iii
+
+jjj
+old.zip/in/notes3.txt
+iii
+three
+""");
+    assertEquals(List.of("fear:/diary.fearless", "fear:/old/in/notes.fearless", "fear:/old/in/notes3.txt", "fear:/sub/notes.fearless", "fear:/sub/notes2.txt"), fearPaths(diary));
+    utils.Err.strCmp("""
+[old, sub]
+[notes.fearless, notes2.txt]
+[notes.fearless, notes3.txt]
+more
+[more.fearless, notes2.txt]
+""", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+    coordinator(diary).compile(diary, stLib, "data");
+  }
+  @Test void aLeftoverThatCanNotBeDeletedMakesADataProjectInvalidAsAnInvalidNameDoes(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as Lists;
+Diary: base.DataEdit{}
+App: Main{ sys -> Block#
+  .do{ sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).delete(Lists#("photos"))}).run{.ok _ -> "deleted"; .info i -> (i.getMap.get "info").getMsg}) }
+  .do{ sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("today.txt"), "sunny")}).run{.ok _ -> "written"; .info i -> (i.getMap.get "info").getMsg}) }
+  .done
+  }
+""");
+    var diary= tmp.resolve("diary");
+    var photo= diary.resolve("photos").resolve("a.txt");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    Fs.writeUtf8(photo, "a");
+    var readOnly= Fs.isWindows() ? photo : photo.getParent();
+    assertTrue(readOnly.toFile().setReadOnly());
+    utils.Err.strCmp("""
+The path p.Diary/photos
+cannot be changed.
+The data project mounted on "p.Diary" is not valid.
+Its root folder holds ".[###].tmp", which is left by a write or a delete that did not finish, and which cannot be deleted.
+""", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+    var c= coordinator(diary);
+    utils.Err.strCmp("""
+Invalid path in this project folder.
+
+Root: [###]
+Path: ".[###].tmp"
+
+What went wrong
+- This hidden path is left by a write or a delete of a program that did not finish,
+  and it cannot be deleted.
+
+How to fix
+- Delete it. Before that, make its files and folders writable,
+  and close the programs that have one of its files open.
+[###]""", assertThrows(UserError.class, () -> c.compile(diary, stLib, "data")).getMessage());
+    var named= tmp.resolve("named");
+    Fs.writeUtf8(named.resolve("named.fearless"), "");
+    Fs.writeUtf8(named.resolve("fooBar.txt"), "a");
+    assertThrows(UserError.class, () -> c.compile(named, stLib, "data"));
+    assertEquals(c.state(named, "data"), c.state(diary, "data"));
+    var left= Fs.walk(diary, s -> s.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList()).getFirst();
+    assertTrue(left.resolve(diary.resolve("photos").relativize(readOnly)).toFile().setWritable(true));
+    c.compile(diary, stLib, "data");
+    assertEquals(Coordinator.ProjectState.upToDate, c.state(diary, "data"));
+    assertFalse(Fs.exists(left));
+  }
+  @Test void aWrittenNameThatTheShapeRulesRefuseIsRefused(@TempDir Path tmp){
+    var name= "a".repeat(192);
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Lists as Lists;
+Diary: base.DataEdit{}
+App: Main{ sys -> sys.out.println(sys.try#(sys.iso.close, {t -> t.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("NAME.txt"), "sunny")}).run{.ok _ -> "written"; .info _ -> "refused"}) }
+""".replace("NAME", name));
+    var diary= tmp.resolve("diary");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    coordinator(diary).compile(diary, stLib, "data");
+    var out= main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary)));
+    coordinator(diary).compile(diary, stLib, "data");
+    utils.Err.strCmp("refused\n", out);
+  }
+  @Test void aDataProjectIsWellShapedAfterAMainEndedDuringAnEdit(@TempDir Path tmp){
+    var diary= tmp.resolve("diary");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    Fs.ensureDir(diary.resolve(".00000000-0000-0000-0000-000000000000.tmp"));
+    var c= coordinator(diary);
+    c.compile(diary, stLib, "data");
+    assertEquals(Coordinator.ProjectState.upToDate, c.state(diary, "data"));
+  }
   static String row(BufferedImage png, int y){ return Join.of(IntStream.range(0, png.getWidth()).mapToObj(x -> "%08x".formatted(png.getRGB(x, y))).toList(), "", " ", ""); }
   static List<Integer> reds(BufferedImage png, int y){ return IntStream.range(0, png.getWidth()).mapToObj(x -> png.getRGB(x, y)>>16 & 255).toList(); }
   static byte[] jpegWith(int w, int h, IntBinaryOperator rgb, int marker, byte[] segment) throws IOException{
@@ -2216,8 +2657,8 @@ void main(String[] args) throws Exception{
     out.print("\\0Terminated\\n\\0");
     return;
   }
-  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); Thread.sleep(60000); return; }
-  if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); Thread.sleep(60000); return; }
+  if (verb.equals("Follow")){ out.print("\\0Applied\\n\\0\\0Run Full(hello Base16:2F78) hello.A NoFile\\n\\0one\\n\\ntwo\\0Terminated\\n\\0\\0Compile Full(hello Base16:2F78)\\n\\0\\0CompileError\\n\\0bad\\n\\0Terminated\\n\\0partial"); System.in.read(); return; }
+  if (verb.equals("Changes")){ out.print("\\0Applied\\n\\0\\0Changed\\n\\0\\0Changed\\n\\0"); System.in.read(); return; }
   var info= java.util.List.of("Metadata", "Names", "Packages", "PackageInfo").contains(verb);
   out.print("\\0Applied\\n\\0"+(info ? "\\""+verb+"\\"" : ""));
 """);
@@ -2276,6 +2717,175 @@ Terminate Name(hello)
       if (Fs.isWindows()){ Fs.of(() -> new ProcessBuilder("cmd", "/c", "rd", "/s", "/q", "\\\\?\\"+tmp).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join(); }
     }
   }
+  @Test void aRunningProgramChecksTheListOfAZipAsTheCompiler(){
+    var commons= ResolveResource.stLibPath.getParent().resolveSibling("Commons").resolve("src").resolve("tools").resolve("ZipList.java");
+    assertEquals(Fs.readUtf8(commons).replace("package tools;", "package _base;"), Fs.readUtf8(ResolveResource.stLibRTPath.resolve("ZipList.java")));
+  }
+  static byte[] zipOf(String... names){
+    var res= new ByteArrayOutputStream();
+    Fs.ofV(() -> {
+      try (var z= new ZipOutputStream(res)){ for (var n : names){ z.putNextEntry(new ZipEntry(n)); z.write(("content of "+n).getBytes(UTF_8)); } }
+    });
+    return res.toByteArray();
+  }
+  static byte[] withLastName(byte[] zip, String from, String to){
+    var s= new String(zip, ISO_8859_1);
+    return (s.substring(0, s.lastIndexOf(from))+to+s.substring(s.lastIndexOf(from)+from.length())).getBytes(ISO_8859_1);
+  }
+  @Test void aProgramRefusesTheZipsThatTheCompilerRefuses(@TempDir Path tmp){
+    var link= zipOf("a.txt", "link");
+    link[new String(link, ISO_8859_1).lastIndexOf("link")-5]= (byte)0xA1;
+    var zips= new TreeMap<>(Map.of(
+      "both.zip", zipOf("a.txt", "p", "p/b.txt"), "dots.zip", zipOf("a.txt", "../evil.txt"), "good.zip", zipOf("a.txt", "p/b.txt"), "link.zip", link,
+      "list.zip", withLastName(zipOf("a.txt", "b.txt"), "b.txt", "c.txt"), "root.zip", zipOf("a.txt", "/evil.txt")));
+    Fs.ensureDir(tmp.resolve("zips"));
+    zips.forEach((n, b) -> Fs.of(() -> Fs.write(tmp.resolve("zips").resolve(n), b)));
+    Fs.writeUtf8(tmp.resolve("zips").resolve("data.fearless"), "");
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Void as Void;
+Zips: base.DataRead{}
+Show: { #(sys: mut base.System, f: mut base.F[iso base.System, base.Nat]): Void -> sys.try#(sys.iso.close, f).run{
+  .ok n -> sys.out.println("read "+(n.str)); .info i -> sys.out.println "refused"
+  } }
+Read: { #(sys: mut base.System, name: base.Str): Void -> Block#
+  .do{ sys.out.println name }
+  .do{ Show#(sys, {t -> Block#
+    .openIso u = t
+    .return{ u.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.readBytes(base.FsPaths.fromStr(`%s`+name+`.zip"`), "", "a.txt").size }
+    }) }
+  .return{ Show#(sys, {t -> Block#
+    .openIso u = t
+    .return{ u.sync.read(Zips).read(base.Lists#(name, "a.txt")).readBytes.size }
+    }) }
+  }
+A: Main{sys -> Block#
+%s  .return{Void}
+  }
+""".formatted(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux", "Str:\""+tmp.resolve("zips")+java.io.File.separator, zips.keySet().stream().map(n -> "  .do{ Read#(sys, \""+n.replace(".zip", "")+"\") }\n").collect(Collectors.joining())));
+    utils.Err.strCmp("both\nrefused\nrefused\ndots\nrefused\nrefused\ngood\nread 16\nread 16\nlink\nrefused\nrefused\nlist\nrefused\nrefused\nroot\nrefused\nrefused\n",
+      main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(tmp.resolve("zips")), lock("p.Zips", tmp.resolve("zips")))));
+  }
+  /// All the bytes of the file name in zip: of its entry, and of its line in the list, without the place of the entry.
+  static String raw(byte[] zip, String name){
+    var all= new ArrayList<>(tools.ZipList.heads(tools.ZipList.marked(zip, _ -> false), ISO_8859_1).orElseThrow().values());
+    var h= OneOr.of(name, all.stream().filter(e -> e.name().equals(name)));
+    var next= all.stream().mapToInt(tools.ZipList.Head::at).filter(at -> at > h.at()).min().orElse(all.stream().mapToInt(tools.ZipList.Head::line).min().orElseThrow());
+    var line= Arrays.copyOfRange(zip, h.line(), h.line()+46+name.length()+(zip[h.line()+30] & 0xFF)+(zip[h.line()+32] & 0xFF));
+    Arrays.fill(line, 42, 46, (byte)0);
+    return new String(zip, h.at(), next-h.at(), ISO_8859_1)+"|"+new String(line, ISO_8859_1);
+  }
+  @Test void aFileWrittenInAZipLeavesTheOtherFilesAsTheyAre(@TempDir Path tmp) throws IOException{
+    var dos= "dos\u0082.txt";
+    var old= new ByteArrayOutputStream();
+    try (var z= new ZipOutputStream(old)){
+      z.setComment("a comment");
+      for (var n : List.of("a.txt", "in/run.sh", "dosX.txt", "caf\u00E9.txt")){
+        var e= new ZipEntry(n);
+        e.setTime(1_000_000_000_000L);
+        e.setComment("about "+n);
+        z.putNextEntry(e);
+        z.write(("content of "+n).getBytes(UTF_8));
+      }
+    }
+    var zip= tools.ZipList.marked(new String(old.toByteArray(), ISO_8859_1).replace("dosX.txt", dos).getBytes(ISO_8859_1), _ -> false);
+    var run= tools.ZipList.heads(zip, ISO_8859_1).orElseThrow().get("in/run.sh").line();
+    zip[run+5]= 3;
+    zip[run+40]= (byte)0xED;
+    zip[run+41]= (byte)0x81;
+    var zips= tmp.resolve("zips");
+    Fs.writeUtf8(zips.resolve("data.fearless"), "");
+    Fs.write(zips.resolve("full.zip"), zip);
+    Fs.write(zips.resolve("data.zip"), new String(zip, ISO_8859_1).replace(dos, "dosX.txt").replace("caf\u00C3\u00A9.txt", "cafXX.txt").getBytes(ISO_8859_1));
+    Files.createLink(tmp.resolve("again.zip"), zips.resolve("full.zip"));
+    var data= Fs.readAllBytes(zips.resolve("data.zip"));
+    var files= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf.dataEdit";
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as L;
+Zips: base.DataEdit{}
+A: Main{sys -> Block#
+  .do{ sys.%1$s.writeBytes(%2$s, "", "a.txt", "changed".u.utf8) }
+  .do{ sys.%1$s.writeBytes(%2$s, "", "new/b.txt", "new".u.utf8) }
+  .do{ sys.sync.edit(Zips).writeBytes(L#("data", "new", "b.txt"), "new".u.utf8) }
+  .do{ sys.sync.edit(Zips).delete(L#("data", "a.txt")) }
+  .return{ sys.out.println "end" }
+  }
+""".formatted(files, "base.FsPaths.fromStr `Str:\""+zips.resolve("full.zip")+"\"`"));
+    utils.Err.strCmp("end\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
+    var newFull= Fs.readAllBytes(zips.resolve("full.zip"));
+    assertArrayEquals(newFull, Fs.readAllBytes(tmp.resolve("again.zip")));
+    for (var n : List.of("in/run.sh", dos, "caf\u00C3\u00A9.txt")){ assertEquals(raw(zip, n), raw(newFull, n)); }
+    var newData= Fs.readAllBytes(zips.resolve("data.zip"));
+    for (var n : List.of("in/run.sh", "dosX.txt", "cafXX.txt")){ assertEquals(raw(data, n), raw(newData, n)); }
+    var contents= new TreeMap<String,String>();
+    try (var z= new java.util.zip.ZipFile(zips.resolve("full.zip").toFile(), ISO_8859_1)){
+      for (var e : java.util.Collections.list(z.entries())){ contents.put(e.getName(), new String(z.getInputStream(e).readAllBytes(), UTF_8)); }
+    }
+    assertEquals(Map.of("a.txt", "changed", "new/b.txt", "new", "in/run.sh", "content of in/run.sh", dos, "content of dosX.txt", "caf\u00C3\u00A9.txt", "content of caf\u00E9.txt"), contents);
+  }
+  static boolean saysUtf8(byte[] zip, String name){ return (zip[new String(zip, ISO_8859_1).lastIndexOf(name)-46+9] & 8) != 0; }
+  @Test void aNameInAZipIsTheBytesOfThatName(@TempDir Path tmp) throws IOException{
+    var dos= "dos\u0082.txt";
+    var wrong= "bad\u00E9.txt";
+    var utf8= "caf\u00C3\u00A9.txt";
+    var text= new String(zipOf("a.txt", "dosX.txt", "badX.txt", "caf\u00E9.txt"), ISO_8859_1).replace("dosX.txt", dos).replace("badX.txt", wrong);
+    var before= tools.ZipList.marked(text.getBytes(ISO_8859_1), n -> !n.equals(dos));
+    assertEquals(List.of(false, true, true), Stream.of(dos, wrong, utf8).map(n -> saysUtf8(before, n)).toList());
+    var zips= tmp.resolve("zips");
+    Fs.writeUtf8(zips.resolve("data.fearless"), "");
+    Fs.write(zips.resolve("odd.zip"), before);
+    var path= "base.FsPaths.fromStr `Str:\""+zips.resolve("odd.zip")+"\"`";
+    var files= "nonPortable."+(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux")+".wholeFsAccess.insteadOf";
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+Zips: base.DataRead{}
+A: Main{sys -> Block#
+  .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "a.txt").size) }
+  .do{ sys.%1$s.dataRead.list(%2$s).flow.map(sys.iso, {t, p -> (p.str.split ":").get 0 + " " + (t.%1$s.dataRead.readBytes(p).size) }).list.flow.for{l -> sys.out.println l} }
+  .do{ sys.%1$s.dataEdit.writeBytes(%2$s, "", "new.txt", "new".u.utf8) }
+  .do{ sys.out.println(sys.%1$s.dataRead.readBytes(%2$s, "", "new.txt").size) }
+  .return{ sys.try#(sys.iso.close, {t -> Block#
+    .openIso u = t
+    .return{ u.sync.read(Zips).read(base.Lists#("odd", "a.txt")).readBytes.size }
+    }).run{ .ok n -> sys.out.println n; .info i -> sys.out.println "a data project refuses it" } }
+  }
+""".formatted(files, path));
+    utils.Err.strCmp("16\nBase16 19\nBase16 19\nStr 16\nUStr 20\n3\na data project refuses it\n", main(root, List.of("-DfearlessData.p.Zips="+PathClassLoader.argOf(zips), lock("p.Zips", zips))));
+    var after= Fs.readAllBytes(zips.resolve("odd.zip"));
+    var names= tools.ZipList.heads(tools.ZipList.marked(after, _ -> false), ISO_8859_1).orElseThrow().keySet();
+    assertEquals(List.of("a.txt", dos, wrong, utf8, "new.txt"), List.copyOf(names));
+    assertEquals(List.of(false, true, true), Stream.of(dos, wrong, utf8).map(n -> saysUtf8(after, n)).toList());
+  }
+  @Test void theInfoOfAPathWritesTheNameOfTheGroupAsFsPathWritesAPath(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.FsPaths as FsPaths;
+A: Main{sys -> Block#
+  .let info= { sys.nonPortable.%s.wholeFsAccess.insteadOf.dataRead.info(FsPaths.fromStr `Str:"%s"`) }
+  .return{ sys.out.println(info.getMap.opt "group" .match{.some g -> g.getMsg; .empty -> "no group"}) }
+  }
+""".formatted(Fs.isWindows() ? "windows" : Fs.isMac() ? "macOs" : "linux", Fs.isWindows() ? "C:\\" : "/"));
+    utils.Err.strCmp(Fs.isWindows() ? "no group\n" : "UStr:\"Dom\".u\"00E4\"+(\"nen-Benutzer\".u)\n", main(root, everyGroupNamed(tmp, "Dom\u00E4nen-Benutzer")));
+  }
+  static List<String> everyGroupNamed(Path tmp, String name){
+    if (Fs.isWindows()){ return List.of(); }
+    var file= "sun/nio/fs/UnixUserPrincipals$User.class";
+    var classes= ClassFile.of();
+    var original= Fs.of(() -> Object.class.getResourceAsStream("/"+file).readAllBytes());
+    var renamed= ClassTransform.transformingMethodBodies(m -> m.methodName().equalsString("getName"), (b, e) -> {
+      if (e instanceof FieldInstruction){ b.pop().loadConstant(name); return; }
+      b.with(e);
+    });
+    var patch= tmp.resolve("patch");
+    Fs.ensureDir(patch.resolve(file).getParent());
+    Fs.of(() -> Fs.write(patch.resolve(file), classes.transformClass(classes.parse(original), renamed)));
+    return List.of("--patch-module=java.base="+patch);
+  }
   static void folderLink(Path link, Path target){
     if (!Fs.isWindows()){ Fs.of(() -> Files.createSymbolicLink(link, target)); return; }
     assertEquals(0, Fs.of(() -> new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).onExit().join().exitValue());
@@ -2327,6 +2937,129 @@ use base.Main as Main;
 Hello:Main{s->base.Debug#(base.IconsConflict.path+" "+(base.IconsConflict.readSvg(s.assetRead, base.UStrCleaners.utf8).width.getDataType.str))}
 """);
     utils.Err.strCmp("fear:/_base/icons/conflict.svg 48\n", coordinator(root).main(root, stLib));
+  }
+  static final Path managerGui= ResolveResource.stLibPath.getParent().resolveSibling("ManagerGui").resolve("manager_gui").resolve("_manager_gui");
+  String managerGuiWith(Path tmp, String main, List<String> jvmArgs, String code) throws InterruptedException{
+    var root= tmp.resolve("manager_gui");
+    UserError.root = root;
+    Fs.copyTree(managerGui, root.resolve("_manager_gui"));
+    Fs.writeUtf8(root.resolve("_manager_gui", "more_mains.fear"), code);
+    var c= coordinator(root);
+    compile(c, root);
+    var out= new StringBuilder();
+    for (var m : main.split(" ")){ Coordinator.startMain(root, stLib, "manager_gui."+m, Optional.empty(), Map.of(), Map.of(), List.of(), jvmArgs, c.sharedClasspath(), out::append).await(); }
+    return out.toString();
+  }
+  @Test void theWindowOfTheManagerShowsEachCharacterThatAMainPrints(@TempDir Path tmp) throws InterruptedException{
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0caf\\u00E9 \\u65E5\\u672C");
+  System.in.read();
+""");
+    utils.Err.strCmp("""
+"caf".u"00E9"+(" ".u"65E5 672C")
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(launcher)), """
+Shown: Main{sys -> Block#
+  .let c= {sys.manager.follow "hello"}
+  .do{sys.out.println(Line#(c.await).escape)}
+  .return{c.stop}
+  }
+"""));
+  }
+  @Test void theWindowOfTheManagerCountsTheUnitTestsOfEverySuiteOfAMain(@TempDir Path tmp) throws InterruptedException{
+    utils.Err.strCmp("""
+3 passed, 0 failed, 0 with no result, 1 disabled
+disabled Second at line: 6 in _manager_gui/more_mains.fear
+""", managerGuiWith(tmp, "Both Shown", List.of(), """
+First: base.UnitTests{::
+  .check{"a".assertEq "a"}
+  .check{"b".assertEq "b"}
+  }
+Second: base.UnitTests{::.check{"c".assertEq "c"}
+  .disabledCheck{"d".assertEq "d"}
+  }
+Both: Main{sys -> Block#(First.main sys, Second.main sys)}
+Shown: Main{sys -> Block#
+  .let log= {LogsOf.newestTests(LogsOf#(sys, `Str:"%s"`))!}
+  .return{sys.out.println(TestsText#(LogText#(Files#sys.dataRead.readBytes(log.path))))}
+  }
+""".formatted(tmp.resolve("manager_gui"))));
+  }
+  @Test void theWindowOfTheManagerIsQuickWhenALongTextFollowsManyShortOnes(@TempDir Path tmp) throws InterruptedException{
+    utils.Err.strCmp("98304\n", managerGuiWith(tmp, "Shown", List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError"), """
+Arrives: { #(out: Out, text: UStr, times: Nat): Out -> times == 0 ? {
+  .then -> out;
+  .else -> this#(Outs.last(Outs#(out.path, out.parts ++ (Lists#text), out.dropped)), text, times - 1);
+  } }
+Shown: Main{sys -> Block#
+  .let[List[UStr]] short= {(1 =~~= 50000).flow.map{_ -> ("." |).u}.list}
+  .let out= {Arrives#(Outs#("hello", short, 0), ("x".repeat 8192).u, 13)}
+  .return{sys.out.println(Outs.text(out.parts).size)}
+  }
+"""));
+  }
+  static String infoMsg(String text){ return "\""+text.replace("\\", "\\\\").replace("\"", "\\\"")+"\""; }
+  @Test void theWindowOfTheManagerSelectsTheProjectClickedWhileTheAnswerOfTheClickBeforeIsOnItsWay(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    var b= infoMsg("Str:\""+tmp.resolve("b")+"\"");
+    Map.of(
+      "metadata", "["+Stream.of(a, b).map(p -> "{\"attenuators\":null,\"kind\":\"idle\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "names", "{\"available\":{\"a\":"+a+",\"b\":"+b+"},\"busy\":null}",
+      "packages", "{\"state\":\"notCompiled\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  while (args[1].equals("Packages Name(a)") && Files.exists(tmp) && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+".txt")));
+""");
+    managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=tiles"), "Nothing:{}\n");
+    var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> l.startsWith("Packages ")).map(l -> l+"\n").collect(Collectors.joining());
+    utils.Err.strCmp("Packages Name(a)\nPackages Name(b)\n", asked);
+  }
+  @Test void theOutputThatAPersonScrolledStaysWhereItIsWhenAMainOfAnotherProjectEnds(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    var b= infoMsg("Str:\""+tmp.resolve("b")+"\"");
+    Map.of(
+      "metadata", "["+Stream.of(a, b).map(p -> "{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "names", "{\"available\":{\"a\":"+a+",\"b\":"+b+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  out.print("\\0Applied\\n\\0");
+  if (args[1].equals("Follow Name(a)")){ for (int i= 1; i <= 100; i += 1){ out.print("line "+i+"\\n"); } }
+  if (args[1].equals("Follow Name(b)")){
+    while (Files.exists(tmp) && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+    out.print("\\0Terminated\\n\\0");
+  }
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=scrolled"), "Nothing:{}\n");
+    var title= "The virtual pixels of the output of a that are above its view, after a scroll to its start and the end of a main of b:\n";
+    utils.Err.strCmp(title+"0", title+out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l.substring("GuiProbe ".length())).collect(Collectors.joining("\n")));
+  }
+  @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
+    var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
+    var longName= "a".repeat(175);
+    var other= infoMsg("Str:\""+tmp.resolve(longName)+"\"");
+    var mains= IntStream.rangeClosed(1, 25).mapToObj(i -> "\"weather.Exercise"+i+"\":null").collect(Collectors.joining(","));
+    Map.of(
+      "metadata", "["+Stream.of(weather, other).map(p -> "{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "names", "{\"available\":{\""+longName+"\":"+other+",\"weather\":"+weather+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":{"+mains+"},\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=tabs"), "Nothing:{}\n");
+    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe Project: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
@@ -2399,13 +3132,13 @@ Test:{ #: I -> I: Main, Shortcut[IconsFoo]{s->base.Debug#(`i`)} }
 --- _col.info
 {
   "mains": {
-    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "htm", "htm"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp2"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp042", "fapp042"]], [], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["base.IconsConflict", "icons/conflict.svg", "", "", "b", "b"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsConflict", "icons/conflict.svg", "", "", "", ""]]]
+    "col.Again": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]]],
+    "col.Exts": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp123", "fapp123"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "fear", "fear"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "ffile123", "ffile123"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "abcdefghij012345", "abcdefghij012345"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "doc", "doc"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "htm", "htm"]]],
+    "col.Foo": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp001", "fapp001"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp1"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"]]],
+    "col.I": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp2"]], []],
+    "col.Inherited": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "fapp042", "fapp042"]], []],
+    "col.Paths": [[["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp3"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"]]],
+    "col.Two": [[], [["col.IconsFoo", "_col/icons/foo.png", "", "", "q", "q"], ["base.IconsConflict", "icons/conflict.svg", "", "", "b", "b"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2940,7 +3673,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile0"]], [["base.IconsConflict", "icons/conflict.svg", "", "", "", ""], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", ""]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.ZInBar", "_col/z.zip", "", "in/bar.png", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"], ["lib.IconsLib", "_lib/icons/lib.png", "", "", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2949,7 +3682,7 @@ not read by the compiler
 --- _lib.info
 {
   "mains": {
-    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["base.IconsConflict", "icons/conflict.svg", "", "", "", ""]]]
+    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2984,7 +3717,7 @@ B:Main{s->base.Debug#(`b`)}
 --- _a.info
 {
   "mains": {
-    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["a.IconsA", "_a/icons/a.png", "", "", "", ""]]]
+    "a.A": [[], [["a.IconsA", "_a/icons/a.png", "", "", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -2993,8 +3726,8 @@ B:Main{s->base.Debug#(`b`)}
 --- _b.info
 {
   "mains": {
-    "b.B": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]],
-    "b.C": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
+    "b.B": [[], []],
+    "b.C": [[], []]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3116,7 +3849,7 @@ Lib:base.Main, base.OpenWith[base.IconsConflict,"fear"]{s->base.Debug#(`lib`)}
 --- _lib.info
 {
   "mains": {
-    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["base.IconsConflict", "icons/conflict.svg", "", "", "", ""]]]
+    "lib.Lib": [[], [["base.IconsConflict", "icons/conflict.svg", "", "", "fear", "fear"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3248,7 +3981,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
+    "col.Foo": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3286,7 +4019,7 @@ not read by the compiler
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[], [], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
+    "col.Foo": [[], []]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3302,7 +4035,7 @@ not read by the compiler
 --- _mid.info
 {
   "mains": {
-    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]], [["base.IconsFearless", "icons/fearless.svg", "", "", "", ""], ["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", ""]]]
+    "mid.Mid": [[], [["lib.IconsLib", "_lib/icons/lib.gif", "", "", "", "ffile0"]]]
   },
   "attenuators": [],
   "dataRead": [],
@@ -3393,13 +4126,25 @@ Foo:Opener, Other, Shortcut[base.IconsConflict,"fapp042"], OpenWith[IconsFoo]{s-
 --- _col.info
 {
   "mains": {
-    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]], [["base.IconsConflict", "icons/conflict.svg", "", "", "", ""], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", ""], ["base.IconsFearless", "icons/fearless.svg", "", "", "", ""]]]
+    "col.Foo": [[["base.IconsConflict", "icons/conflict.svg", "", "", "fapp042", "fapp042"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "", "fapp0"]], [["col.IconsFoo", "_col/icons/foo.png", "", "", "", "ffile0"], ["col.IconsFoo", "_col/icons/foo.png", "", "", "foo", "foo"]]]
   },
   "attenuators": [],
   "dataRead": [],
   "dataEdit": []
 }
 """, manifests(root));
+  }
+  @Test void theTypesOfAnInfoFileAreSorted(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_col/_rank_app.fear
+iii
+Dog:{} Ant:{} Fox:{} Cat:{} Elk:{} Bee:{}
+""");
+    compile(coordinator(root), root);
+    var types= Pattern.compile("\\[\"col\\.(\\w+)\",\"mut\"").matcher(Fs.readUtf8(root.resolve(".fearless_out", "_col.info"))).results().map(r -> r.group(1)).toList();
+    assertEquals(List.of("Ant", "Bee", "Cat", "Dog", "Elk", "Fox"), types);
   }
   @Test void literalTypesInSignaturesCompileRunAndAreReadBackFromTheApiJson(@TempDir Path tmp) throws Exception{
     var root= tmp.resolve("root");
@@ -3954,9 +4699,9 @@ b
 """, c.main(root, stLib));
     var cp= Push.of(root.resolve(Coordinator.outDir), c.sharedClasspath());
     var out= new StringBuilder();
-    assertEquals(1, Coordinator.startProgram(Coordinator.runData(root, c.stdLibBase()), cp, "_col.Main", out::append).await(), out::toString);
-    assertEquals(1, Coordinator.startMain(root, c.stdLibBase(), "col.A", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
-    assertEquals(0, Coordinator.startMain(root, c.stdLibBase(), "col.B", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
+    assertEquals(1, Coordinator.startProgram(Coordinator.runData(root, stLib), cp, "_col.Main", out::append).await(), out::toString);
+    assertEquals(1, Coordinator.startMain(root, stLib, "col.A", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
+    assertEquals(0, Coordinator.startMain(root, stLib, "col.B", Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), c.sharedClasspath(), out::append).await(), out::toString);
   }
   @Test void aMainEndingWithAJavaErrorExitsWith1() throws InterruptedException{
     var root= ResolveResource.integrationTests.resolve("runRecursion");
@@ -5868,6 +6613,14 @@ LETS  .do{base.Debug#(x0 + x199)}
 """.replace("LETS", IntStream.range(0, 200).mapToObj(i -> "  .let[Nat] x"+i+" = {"+i+"}\n").collect(Collectors.joining())));
     utils.Err.strCmp("199\n", main(root, List.of()));
   }
+  @Test void aStringLiteralOf70000CharactersRuns(@TempDir Path tmp){
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Debug as Debug;
+App:Main{s->Debug#(`TEXT`.size)}
+""".replace("TEXT", "a".repeat(70_000)));
+    utils.Err.strCmp("70000\n", main(root, List.of()));
+  }
   Coordinator.ProjectState state(Path root){ return coordinator(root).state(root, "code"); }
   static void touch(Path file){ Fs.writeUtf8(file, Fs.readUtf8(file), Fs.lastModified(file.getParent().getParent().resolve(Coordinator.outDir).resolve("compile_start.txt"))); }
   @Test void aCompileLeavesNoUnfinishedFileAndItsPackagesAreUpToDate(@TempDir Path tmp){
@@ -6035,9 +6788,6 @@ Z:Main{s->base.Debug#(`z`)}
     var noBaseJar= new Coordinator(){
       @Override public Optional<Path> baseCachePath(){ return c.baseCachePath(); }
       @Override public List<Path> sharedClasspath(){ return List.of(); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle oracle, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return c.backendTools(pkgName, oracle, other, core, capabilities);
-      }
     };
     utils.Err.strCmp("Tool error: javac[###]", assertThrows(IllegalArgumentException.class, () -> compile(noBaseJar, root)).getMessage());
     assertTrue(Fs.exists(out(root, "_p.jar")));
@@ -6128,8 +6878,7 @@ Foo:Main, Shortcut[IconsHalf], OpenWith[base.IconsAnimalKiwiSleeping]{sys->sys.g
     return root;
   }
   @Test void aWindowStartsWithTheSvgIconOfItsMain(@TempDir Path tmp) throws IOException{
-    var out= main(svgProject(tmp, halfRed("0 0 48 48")), List.of("-javaagent:"+probeJar(tmp)+"=icon"));
-    utils.Err.strCmp("GuiProbe 256x256 ffff0000 0\n", out);
+    assertEquals(List.of("256x256 ffff0000 0"), probe(tmp, svgProject(tmp, halfRed("0 0 48 48")), "icon"));
   }
   @Test void anIconWithABrokenImageCompiles(@TempDir Path tmp) throws IOException{
     var root= claimsProject(tmp, """

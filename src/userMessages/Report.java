@@ -95,7 +95,6 @@ But we still require them to be safe to check out using a relaxed set of checks:
   - a total path length of 250 characters
   - a protected folder is not empty, unless it is inside another protected folder
 Nothing else about a protected path is checked: a zip inside it is never opened.
-Inside a zip file that Fearless opens, no name starts with '.'.
 
 Other rules (everywhere)
 - Symbolic links/junctions/mount points are not allowed.
@@ -298,6 +297,14 @@ Make the zip again.
       "- Remove it, and keep only normal files and folders."
     );
   }
+  public static UserError leftoverCanNotBeDeleted(Path kid){
+    return fail(showRel(kid),
+      "- This hidden path is left by a write or a delete of a program that did not finish,\n"
+    +"  and it cannot be deleted.",
+      "- Delete it. Before that, make its files and folders writable,\n"
+    +"  and close the programs that have one of its files open."
+    );
+  }
   public static UserError invisibleNoTrailingDotOrSpace(RefParent kid, String name){
     return fail(showRel(kid),
       "- A protected name segment ends with a dot or a space.\n"
@@ -419,6 +426,12 @@ Fearless ran out of memory while unpacking this single entry.
 A zip entry can be much bigger unpacked than it looks inside the zip,
 sometimes thousands of times bigger, and we can only check content we can hold.
 Remove this entry from the zip, or store its content as normal files instead.
+""");}
+  public static UserError zipSymbolicLink(Path diskZip, List<String> steps, String entryName){
+    return directFail(showZipRel(diskZip, steps, entryName), """
+This zip entry is a symbolic link.
+Some tools read it as a link, and some tools read it as a file that contains the path of the target of the link.
+Replace the link with the linked file or folder, and make the zip again.
 """);}
   public static UserError zipTooBig(Path diskZip){
     return directFail(showZip(diskZip, List.of()), """

@@ -39,7 +39,7 @@ final class DocFromSourceTest{
     var tests= new ArrayList<TestSource>();
     try{
       new FrontendLogicMain().of("p", Map.of(), oracle.allFiles(), other, core -> {
-        var builder= new HtmlDocBuilder(oracle, other, core, Optional.empty(), "p", html, true);
+        var builder= new HtmlDocBuilder(oracle, other, core, Optional.empty(), "p", html);
         core.forEach(builder::visitAll);
         builder.complete(new FrontendLogicMain().names("p", Map.of(), oracle.allFiles(), other), false, Runnable::run);
         var renderer= new HtmlDocRenderer(Map.of(), new DocResolver("p", builder.types, other, TName::s), Optional.empty());

@@ -281,6 +281,19 @@ the same compression method, sizes, checksum, date and time that the entry itsel
     });
     return bytes.toByteArray();
   }
+  @Test void errSymbolicLinkInsideAZip(@TempDir Path tmp){
+    var root= zipWithEntryAt(tmp, "note.txt", System.currentTimeMillis());
+    var all= Fs.of(() -> Fs.readAllBytes(root.resolve("_pkg/z.zip")));
+    var central= centralAt(all);
+    var unix= 3;
+    var symbolicLink= 0120777;
+    all[central+5] = (byte)unix;
+    all[central+40] = (byte)symbolicLink;
+    all[central+41] = (byte)(symbolicLink>>8);
+    Fs.ofV(() -> Fs.write(root.resolve("_pkg/z.zip"), all));
+    var ex= assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root));
+    utils.Err.strCmp("[###]_pkg/z.zip[###]symbolic link[###]", FsDsl.dumpErr(root, ex));
+  }
   @Test void errZipWhoseCentralDirectoryPlacesAnEntryInsideTheContentOfAnotherEntry(@TempDir Path tmp){
     var root= zipWithEntryAt(tmp, "a.fear", System.currentTimeMillis());
     var header= java.util.Arrays.copyOf(storedZip(java.util.Map.of("a.txt", "x".getBytes(UTF_8))), 35);
@@ -1710,7 +1723,7 @@ We check this so that you[###]
   }
   // Two assets that generate the same auto-loaded type name must be rejected, naming both
   // real files, instead of silently declaring that type twice in the synthetic
-  // autoloaded_assets.fear file (see realSourceOracle.SourceOracleWithAutoload.generate).
+  // .autoloaded_assets.fear file (see realSourceOracle.SourceOracleWithAutoload.of).
   @Test void errAssetAutoloadNameCollision(@TempDir Path tmp){ autoloadErr(tmp, "_assets", """
 _assets/foo.txt
 iii
@@ -1895,7 +1908,7 @@ IconsConflict: ImageFile{
   .originalFileName: Str -> "conflict.png";
 }
 """, res.newRefs().getFirst().loadString());
-    assertEquals(List.of("fear:/_rank_base000.fear", "fear:/_base/autoloaded_assets.fear"), res.sources(base.allFiles()).stream().map(Ref::fearPath).toList());
+    assertEquals(List.of("fear:/_rank_base000.fear", "fear:/_base/.autoloaded_assets.fear"), res.sources(base.allFiles()).stream().map(Ref::fearPath).toList());
   }
   @Test void okAllFilesSortedByFearPath(@TempDir Path tmp){
     var root= tmp.resolve("root");

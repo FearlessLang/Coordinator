@@ -1,7 +1,6 @@
 package coordinator;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -22,36 +21,25 @@ import core.Src;
 import core.T;
 import core.TName;
 import core.TSpan;
+import fileSupport.Info;
+import userMessages.UserError;
 import utils.Bug;
 import utils.Pos;
 
 final class LimitedJsonParser{
-  private final String s;
-  private int i= 0;
   private final Path forErr;
-  LimitedJsonParser(String s, Path forErr){ this.s= s; this.forErr= forErr; }
-  Project.Api api(){
-    req('{'); key("inputsSnapshot");
-    var snapshot= str();
-    req(','); key("manifest");
-    var manifest= MainsInfo.parse(str(), forErr);
-    req(','); key("types");
-    var types= arr();
-    req('}');
-    return end(new Project.Api(Collections.unmodifiableMap(types.stream().map(x -> typeLit(asArr(x))).collect(Collectors.toMap(Literal::name, l -> l, this::dup, LinkedHashMap::new))), snapshot, manifest));
+  LimitedJsonParser(Path forErr){ this.forErr= forErr; }
+  Project.Api api(String s){
+    try{
+      var o= (Info.Obj)Info.parse(s, forErr.toUri());
+      var types= asArr(value(o, "types")).stream().map(x -> typeLit(asArr(x))).collect(Collectors.toMap(Literal::name, l -> l, this::dup, LinkedHashMap::new));
+      return new Project.Api(Collections.unmodifiableMap(types), asStr(value(o, "inputsSnapshot")), MainsInfo.parse(asStr(value(o, "manifest")), forErr));
+    }
+    catch (UserError e){ throw Bug.of(e); }
   }
-  private void key(String k){
-    ws();
-    if (!str().equals(k)){ throw err("Expected key "+k); }
-    req(':');
-  }
-  private <R> R end(R res){
-    ws();
-    if (i != s.length()){ throw err("Trailing junk"); }
-    return res;
-  }
+  private static Info value(Info.Obj o, String key){ return o.field(key).orElseThrow().value(); }
   private Literal dup(Literal a, Literal b){ throw err("Duplicate type "+a.name().s()); }
-  private Literal typeLit(List<Object> a){
+  private Literal typeLit(List<Info> a){
     if (a.size() != 6){ throw err("Bad type record size"); }
     var nameS= asStr(a.get(0));
     var rc= RC.valueOf(asStr(a.get(1)));
@@ -62,7 +50,7 @@ final class LimitedJsonParser{
     //Non-public types are kept too: needed for subtyping reasoning.
     return new Literal(rc, tn, bs, cs, asStr(a.get(5)), ms, Src.synthetic, false);
   }
-  private M mFrom(List<Object> a){
+  private M mFrom(List<Info> a){
     if (a.size() != 8){ throw err("Bad M"); }
     var nameS= asStr(a.get(0));
     var rc= RC.valueOf(asStr(a.get(1)));
@@ -77,21 +65,21 @@ final class LimitedJsonParser{
     var xs= IntStream.range(0, ts.size()).mapToObj(j -> "x"+j).toList();
     return new M(new Sig(rc, new MName(nameS, ts.size()), bs, ts, ret, new TName(originS, originA, Pos.unknown), abs, dummySpan()), xs, xs, Optional.empty());
   }
-  private int nat(Object o){
+  private int nat(Info o){
     try{ return Integer.parseInt("+"+asStr(o)); }//to reject negatives
     catch (NumberFormatException _){ throw err("Expected unsigned int"); }
   }
-  private B bFrom(List<Object> a){
+  private B bFrom(List<Info> a){
     if (a.size() < 2){ throw err("Bad B"); }
     return new B(asStr(a.get(0)), EnumSet.copyOf(a.stream().skip(1).map(o -> RC.valueOf(asStr(o))).toList()));
   }
-  private T.C cFrom(List<Object> a){
+  private T.C cFrom(List<Info> a){
     if (a.isEmpty()){ throw err("Bad C"); }
     var nameS= asStr(a.get(0));
     var ts= a.stream().skip(1).map(ai -> tFrom(asArr(ai))).toList();
     return new T.C(new TName(nameS, ts.size(), Pos.unknown), ts);
   }
-  private T tFrom(List<Object> a){
+  private T tFrom(List<Info> a){
     if (a.size() < 2){ throw err("Bad T"); }
     var k= asStr(a.get(0));
     var rc= asStr(a.get(1));
@@ -105,49 +93,14 @@ final class LimitedJsonParser{
     if (a.size() == 2){ return x; }
     return rc.equals("read/imm") ? new T.ReadImmX(x) : new T.RCX(RC.valueOf(rc), x);
   }
-  private List<Object> arr(){
-    req('['); if (eat(']')){ return List.of(); }
-    var res= new ArrayList<Object>();
-    for (;;req(',')){ res.add(val()); if (eat(']')){ return res; } }
-  }
-  private Object val(){
-    ws();
-    if (i >= s.length()){ throw err("Unexpected end"); }
-    if (s.charAt(i) == '"'){ return str(); }
-    if (s.charAt(i) == '['){ return arr(); }
-    throw err("Expected string or array");
-  }
-  private String str(){
-    req('"');
-    var j= i;
-    for (; i<s.length() && s.charAt(i)!='"'; i += s.charAt(i)=='\\' ? 2 : 1){}
-    if (i >= s.length()){ throw err("Unterminated string"); }
-    var raw= s.substring(j, i++);
-    var res= new StringBuilder();
-    for (var k= 0; k < raw.length(); k += 1){
-      var ch= raw.charAt(k);
-      if (ch != '\\'){ res.append(ch); continue; }
-      k += 1;
-      res.append(raw.charAt(k)=='n' ? '\n' : raw.charAt(k));
-    }
-    return res.toString();
-  }
-  private String asStr(Object o){
-    if (o instanceof String s){ return s; }
+  private String asStr(Info i){
+    if (i instanceof Info.Str(var s, _)){ return s; }
     throw err("Expected string");
   }
-  @SuppressWarnings("unchecked")
-  private List<Object> asArr(Object o){
-    if (o instanceof List<?> xs){ return (List<Object>)xs; }
+  private List<Info> asArr(Info i){
+    if (i instanceof Info.Lst(var xs, _)){ return xs; }
     throw err("Expected array");
   }
   private TSpan dummySpan(){ return TSpan.fromPos(Pos.unknown, 1); }
-  void ws(){ for (; i<s.length() && (s.charAt(i)==' ' || s.charAt(i)=='\n'); i += 1){} }
-  private void req(char c){ if (!eat(c)){ throw err("Expected '"+c+"'"); } }
-  private boolean eat(char c){
-    ws();
-    if (i>=s.length() || s.charAt(i)!=c){ return false; }
-    i += 1; return true;
-  }
-  private RuntimeException err(String msg){ return Bug.of(forErr+": "+msg+" at "+i); }
+  private RuntimeException err(String msg){ return Bug.of(forErr+": "+msg); }
 }

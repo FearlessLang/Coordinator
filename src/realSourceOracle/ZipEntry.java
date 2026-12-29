@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import tools.Fs;
 import tools.SourceOracle;
 import userMessages.Report;
 import utils.Join;
@@ -22,7 +21,6 @@ import utils.Push;
 public record ZipEntry(Path root, Path local, List<String> prefix, List<String> segments, List<String> zips, String lastZips, Since since) implements SourceOracle.Ref{
   @Override public String fearPath(){ return Join.of(Push.of(prefix, segments), SourceOracle.root, "/", ""); }
   @Override public byte[] loadBytes(){ return since.read(root.resolve(local), () -> ZipLocator.entryBytes(root.resolve(local), zips, lastZips)); }
-  @Override public long lastModified(){ return Fs.lastModified(root.resolve(local)); }
   @Override public RuntimeException notUtf8(long line, int offset){ return Report.notUtf8(this, line, offset); }
   @Override public String toString(){ return fearPath(); }
   public boolean inLibrary(){ return !prefix.isEmpty() || !zips.isEmpty(); }

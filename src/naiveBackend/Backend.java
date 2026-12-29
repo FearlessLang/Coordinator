@@ -23,8 +23,6 @@ import core.MName;
 import core.RC;
 import core.T;
 import core.TName;
-import offensiveUtils.Require;
-import realSourceOracle.SourceOracleWithAutoload;
 import tools.Fs;
 import utils.Join;
 import utils.Range;
@@ -38,16 +36,17 @@ public final class Backend{
   final TreeMap<String,String> defaultIcons= new TreeMap<>();
   final TreeMap<String,String> reachedByName= new TreeMap<>();
   final Map<TName,Literal> local;
+  final MagicConsistency checks;
   public Backend(Path out, BackendTools tools){
-    assert Require.nonNull(out, tools);
     this.out= out;
     this.tools= tools;
     local= AllLs.of(tools.decs());
+    checks= new MagicConsistency(tools.rt());
   }
   boolean isRepr(Literal l){ return l.name().equals(new TName("base.Repr", 1, Pos.unknown)); }
   public Consumer<Path> produceJavaCode(){
     Fs.cleanDir(out);
-    for (var d : tools.decs()){ generateInterface(d, false, ""); tools.checks().checkFileReplacement(d, decTypeName(d.name())); }
+    for (var d : tools.decs()){ generateInterface(d, false, ""); checks.checkFileReplacement(d, decTypeName(d.name())); }
     writeMainJava();
     return this::fix;
   }
@@ -74,7 +73,7 @@ public final class Backend{
     }
     if (hasInstance){ sb.a("  "+iface+" instance= new _Instance();\n  final class _Instance implements "+iface+selfNorm(l)+cacheField(l)+logField(l)+"}\n"); }
     Fs.writeUtf8(out.resolve(iface+".java"), sb.a("}").toString());
-    if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.icons(l.cs()).getFirst())); }
+    if (hasInstance && MainsInfo.isMain(l)){ mains.put(l.name().s(), iface); defaultIcons.put(l.name().s(), typeName(MainsInfo.defaultIcon(l))); }
     if (hasInstance && Stream.of(LiteralDeclarations.infoMain, LiteralDeclarations.attenuator).anyMatch(n -> LiteralDeclarations.has(l.cs(), n))){ reachedByName.put(l.name().s(), iface); }
     fixers.put(iface, sb);
   }
@@ -83,7 +82,7 @@ public final class Backend{
     var fromNamed= l.ms().stream().anyMatch(m -> m.sig().m().equals(new MName(".name", 0)) && m.sig().origin().equals(named));
     if (!fromNamed){ return ""; }
     var name= l.name().s()+Join.of(Collections.nCopies(l.name().arity(), "_"), "[", ",", "]", "");
-    return "  "+modifier+" Object read$name$0(){ return _base.Str$c$0Instance.instance("+javaStrLit(name)+"); }\n";
+    return "  "+modifier+" Object read$name$0(){ return _base.Str$c$0Instance.instance("+LiteralDeclarations.javaString(name)+"); }\n";
   }
   private static boolean implementsType(Literal l, String name, int arity){ return LiteralDeclarations.has(l.cs(), new TName(name, arity, Pos.unknown)); }
   private static String cacheField(Literal l){
@@ -102,10 +101,7 @@ public final class Backend{
     if (!l.name().equals(LiteralDeclarations.captureFree) && !LiteralDeclarations.has(l.cs(), LiteralDeclarations.captureFree)){ return "{"; }
     return ", _base.Norm$o$1.Own{ final Object _norm= _base.Norm$o$1.of(this); public Object _norm(){ return _norm; }";
   }
-  private boolean hasInstance(Literal l){
-    assert !l.thisName().isEmpty() || LiteralDeclarations.has(l.cs(), LiteralDeclarations.captureFree);
-    return l.ms().stream().noneMatch(m -> m.sig().abs() && m.sig().rc() != RC.mut);
-  }
+  private boolean hasInstance(Literal l){ return l.ms().stream().noneMatch(m -> m.sig().abs() && m.sig().rc() != RC.mut); }
 
   String extendsClause(Literal lit){ return Join.of(
     Stream.of(lit.cs().stream().map(c -> typeName(c.name())).distinct(), lit.onlyImmCapture().inner ? Stream.of("_base.OnlyImmCapture") : Stream.<String>of()).flatMap(s -> s),
@@ -120,7 +116,7 @@ public final class Backend{
     var o= m.sig().origin();
     if (o.s().equals("base.Named")){ sb.a(nameMethod(l, "default")); return; }
     if (!o.equals(l.name())){
-      if (clashes(l, m)){ sb.a("  default Object "+jName+paramsSig(m)+"{ return "+typeName(heir(l, m))+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
+      if (clashes(l, m)){ sb.bridge("  default Object "+jName+paramsSig(m)+"{ return "+typeName(heir(l, m))+".super."+jName+Join.of(IntStream.range(0, m.xs().size()).mapToObj(i -> "p"+i), "(", ", ", ")", "()")+"; }\n"); }
       return;
     }
     sb.a("  default Object "+jName+paramsSig(m)+"{\n");
@@ -128,8 +124,8 @@ public final class Backend{
       sb.a("    throw new AssertionError(\"Uncallable method: "+ifaceNameFor(l, place)+"."+jName+" on \"+this.getClass().getName());\n  }\n");
       return;
     }
-    tools.checks().checkTopMethod(m, decTypeName(l.name(), place), jName, hasInstance(l));
-    new ProduceBody(sb, this, l.thisName(), m, place.isEmpty() ? decTypeName(l.name())+"$$$"+jName : place).emitBody();
+    checks.checkTopMethod(m, decTypeName(l.name(), place), jName, hasInstance(l));
+    new ProduceBody(sb, this, l.thisName(), m, l.infName() ? place : decTypeName(l.name())+"$$$"+jName).emitBody();
   }
   private boolean clashes(Literal l, M m){
     var o= dec(m.sig().origin());
@@ -175,14 +171,14 @@ public final class Backend{
   }
   void writeMainJava(){
     var all= Join.of(mains.keySet().stream().map(n -> "\""+n+"\""), "{", ",", "}", "{}");
-    var assets= Join.of(tools.capabilities().autoloadedAssets().values().stream().map(Backend::assetLiteral), "{", ",", "}", "{}");
+    var assets= Join.of(tools.autoloadedAssets().values().stream().map(t -> t.diskPath()+","+t.zipSteps()+","+t.zipEntry()), "", " ", "", "");
     var sb= new StringBuilder(8_000)
       .append("package _").append(tools.pkgName()).append(";\n\n")
       .append("public final class Main{\n")
       .append("  static{ _base.NativeLocale.force(); _base.Util.installParentLifeline(); }\n")
       .append("  static final String[] all= ").append(all).append(";\n")
-      .append("  public static final String[][] autoloadedAssets= ").append(assets).append(";\n")
-      .append("  public static void main(String[] args){ var ok= true; for (String n: args.length == 0 ? all : args){ ok&= run(n); } if (!ok){ System.exit(1); } }\n")
+      .append("  public static final String autoloadedAssets= ").append(LiteralDeclarations.javaString(assets)).append(";\n")
+      .append("  public static void main(String[] args){ var ok= true; for (String n: args.length == 0 ? all : args){ ok&= run(n); } System.exit(ok ? 0 : 1); }\n")
       .append("  static boolean run(String n){\n");
     mains.forEach((n,iface) -> sb
       .append("    if (n.equals(\"").append(n).append("\")){ _base._FluentGUI.startMain(n, ").append(defaultIcons.get(n)).append(".instance); return _base.Util.topLevel(()->")
@@ -191,13 +187,6 @@ public final class Backend{
     reachedByName.forEach((n,iface) -> sb.append("    if (n.equals(\"").append(n).append("\")){ return ").append(iface).append(".instance; }\n"));
     sb.append("    throw new AssertionError(\"No type called \"+n);\n  }\n}\n");
     Fs.writeUtf8(out.resolve("Main.java"), sb.toString());
-  }
-  static String assetLiteral(SourceOracleWithAutoload.Triple t){
-    return "{"+javaStrLit(t.diskPath())+","+javaStrLit(t.zipSteps())+","+javaStrLit(t.zipEntry())+"}";
-  }
-  static String javaStrLit(String s){
-    assert s.indexOf('"')<0 && s.indexOf('\\')<0 && s.indexOf('\n')<0 && s.indexOf('\r')<0;
-    return "\""+s+"\"";
   }
   String mangleOp(String op){ return Join.of(op.chars().mapToObj(c -> opNames.get(opChars.indexOf(c))), "", "_", ""); }
   static final String opChars= "+-*/%<>=!&|^~?#\\";

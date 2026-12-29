@@ -4,19 +4,13 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.PrintStream;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import coordinator.CapabilityEnvironment;
 import coordinator.Coordinator;
-import core.E.Literal;
-import core.OtherPackages;
-import naiveBackend.BackendTools;
 import tools.Fs;
-import tools.SourceOracle;
 import tools.Utf8Sink;
 import userMessages.UserError;
 
@@ -41,13 +35,9 @@ public record ProgrammaticMain(StringBuilder out, StringBuilder err, Map<String,
     files.forEach((path, text) -> Fs.writeUtf8(project.resolve(path), text));
     var baseCache= dest.resolve("baseCache");
     var c= new Coordinator(){
-      @Override public Path stdLibBase(){ return stdLib; }
       @Override public Optional<Path> baseCachePath(){ return Optional.of(baseCache); }
-      @Override public BackendTools backendTools(String pkgName, SourceOracle o, OtherPackages other, List<Literal> core, CapabilityEnvironment capabilities){
-        return BackendTools.of(pkgName, o, other, core, pkgName.equals("base") ? dest.resolve("baseScratch") : project.resolve(Coordinator.outDir), baseCachePath(), !pkgName.equals("base"), stdRt, capabilities);
-      }
     };
-    if (builtBases.add(baseCache)){ c.buildBaseCache(stdLib, dest.resolve("baseScratch"), baseCache); }
+    if (builtBases.add(baseCache)){ c.buildBaseCache(stdLib, dest.resolve("baseScratch"), baseCache, false); }
     c.main(project, stdLib);
   }
 }

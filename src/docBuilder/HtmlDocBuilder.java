@@ -32,6 +32,7 @@ import metaParser.Frame;
 import metaParser.Message;
 import metaParser.Span;
 import offensiveUtils.Require;
+import realSourceOracle.SourceOracleWithAutoload;
 import tools.Fs;
 import tools.SourceOracle;
 import userMessages.Report;
@@ -49,20 +50,18 @@ public final class HtmlDocBuilder{
   final Map<TName,Literal> currentByName;
   final String pkgName;
   final Path htmlPath;
-  final boolean generatesTests;
   final ArrayList<TypeDoc> types= new ArrayList<>();
   final IdentityHashMap<Src,TypeDoc> typeBySrc= new IdentityHashMap<>();
   final LinkedHashMap<URI,SourceDocs> sources= new LinkedHashMap<>();
   final HashSet<String> namedLines= new HashSet<>();
   final HashMap<String,List<DocOcc>> methodDocs= new HashMap<>();
-  public HtmlDocBuilder(SourceOracle oracle, OtherPackages other, List<Literal> core, Optional<Path> baseDocLocation, String pkgName, Path htmlPath, boolean generatesTests){
+  public HtmlDocBuilder(SourceOracle oracle, OtherPackages other, List<Literal> core, Optional<Path> baseDocLocation, String pkgName, Path htmlPath){
     assert Require.nonNull(oracle, other, core, baseDocLocation, pkgName, htmlPath);
     this.oracle= oracle;
     this.other= other;
     this.baseDocLocation= baseDocLocation;
     this.pkgName= pkgName;
     this.htmlPath= htmlPath;
-    this.generatesTests= generatesTests;
     currentByName= AllLs.of(core);
     core.forEach(this::addNamedLines);
   }
@@ -142,7 +141,7 @@ public final class HtmlDocBuilder{
     var html= renderer.render();
     var txt= renderer.renderText();
     writes.accept(() -> { Fs.writeUtf8(htmlPath, html); Fs.writeUtf8(htmlPath.resolveSibling("_"+pkgName+".txt"), txt); });
-    if (!generatesTests || !testable){ return List.of(); }
+    if (!testable){ return List.of(); }
     return tests(renderer, pkgNames);
   }
   List<TestSource> tests(HtmlDocRenderer renderer, Function<TName,String> pkgNames){
@@ -211,6 +210,7 @@ public final class HtmlDocBuilder{
   void checkDirective(Directive d, HashMap<String,String> names, ArrayList<String> problems){
     var wrong= switch (d){
       case Directive.Broken b -> Optional.of(b.problem());
+      case Directive.Named _ when d.at().file().toString().endsWith(SourceOracleWithAutoload.autoloadFileSuffix) -> Optional.<String>empty();
       case Directive.Named(_, var g) -> Optional.ofNullable(names.putIfAbsent(g.toLowerCase(Locale.ROOT), g)).filter(first -> !first.equals(g)).map(first -> caseOnly.formatted(g, first));
       case Directive.Under _ -> Optional.<String>empty();
     };
