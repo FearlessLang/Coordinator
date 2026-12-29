@@ -2372,7 +2372,7 @@ milk
       "fear:/raw.bin", "fear:/readme.txt", "fear:/todo/item.txt", "fear:/u16.txt", "fear:/u32.txt", "fear:/w1/b.txt",
       "fear:/wf/new/five.txt", "fear:/wf/one.txt", "fear:/wn/inner/three.txt", "fear:/wz/deep/four.txt", "fear:/wz/deep/two.txt", "fear:/zf/keep.txt", "fear:/zn/keep.txt"), fearPaths(notes));
   }
-  @Test void theListingOfAFolderOfADataProjectLeavesOutTheFearlessFiles(@TempDir Path tmp){
+  @Test void onlyTheFearlessFileInTheRootFolderOfADataProjectIsHiddenFromAProgram(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.Block as Block;
@@ -2381,7 +2381,11 @@ Diary: base.DataEdit{}
 Show: Main{ sys -> Block#
   .do{ sys.out.println(sys.sync.edit(Diary).paths({}).str{::}) }
   .do{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("sub")).str{::}) }
-  .return{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("old", "in")).str{::}) }
+  .do{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("old", "in")).str{::}) }
+  .do{ sys.sync.edit(Diary).writeStrAsciiUtf8Latin1(Lists#("sub", "more.fearless"), "more") }
+  .do{ sys.out.println(sys.sync.edit(Diary).read(Lists#("sub", "more.fearless")).readStr(base.StrCleaners.utf8)) }
+  .do{ sys.sync.edit(Diary).delete(Lists#("sub", "notes.fearless")) }
+  .return{ sys.out.println(sys.sync.edit(Diary).paths(Lists#("sub")).str{::}) }
   }
 """);
     var diary= tmp.resolve("diary");
@@ -2409,9 +2413,12 @@ three
     assertEquals(List.of("fear:/diary.fearless", "fear:/old/in/notes.fearless", "fear:/old/in/notes3.txt", "fear:/sub/notes.fearless", "fear:/sub/notes2.txt"), fearPaths(diary));
     utils.Err.strCmp("""
 [old, sub]
-[notes2.txt]
-[notes3.txt]
+[notes.fearless, notes2.txt]
+[notes.fearless, notes3.txt]
+more
+[more.fearless, notes2.txt]
 """, main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary))));
+    coordinator(diary).compile(diary, stLib, "data");
   }
   @Test void aDeleteOfAFolderThatCanNotBeEmptiedDoesNotStopTheNextWrites(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
