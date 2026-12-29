@@ -1202,6 +1202,10 @@ zeroMemo
     var out= main(freshIntegrationRoot("testGuiClippedButton"), List.of("-javaagent:"+probeJar(tmp)+"=clipped"));
     assertEquals(List.of("chosen", "released at 40", "released at 90"), out.lines().filter(l -> l.equals("chosen") || l.startsWith("released at ")).toList());
   }
+  @Test void theSpacesOfATextAreaThatWrapsGoOnANewLineAsLettersDo(@TempDir Path tmp) throws IOException{
+    var title= "The virtual pixels of the widest displayed line of the text area of testGuiSpaces that are past the right edge of its view:\n";
+    utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "lines")));
+  }
   @Test void theCaretAfterTheSpacesAtTheEndOfADisplayedLineIsInTheView(@TempDir Path tmp) throws IOException{
     var title= "The virtual pixels of the caret of the text area of testGuiSpaces that are past the right edge of its view:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "caret")));
