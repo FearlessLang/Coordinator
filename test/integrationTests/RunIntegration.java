@@ -2554,10 +2554,10 @@ How to fix
   @Test void waitingForALockIsNeverReportedAsADeadlock(@TempDir Path tmp){
     if (Fs.isMac()){ fail("""
 On macOS this scenario was never run. Delete this fail and run the test: it must pass.
-Four processes GivesUp gave up on Diary: one thread of each of them still waits, with fcntl(F_SETLKW), for a lock that the process of Holder has.
-Then Holder and these processes use the lock table all the time, so Holder often finds that one of them has the lock of the table.
-When LockTable.java waits for the lock of the table with F_SETLKW, the system sees a circle between these two processes and refuses the wait with EDEADLK.
-There is no deadlock: who has the lock of the table is about to release it.
+Four processes GivesUp try Diary again and again, for 50 ms each time: one thread of each of them always waits, with fcntl(F_SETLKW), for the seat of Diary, that the process of Holder has.
+At the same time Holder and these processes take and release the turn and the locks of Music.
+When ProcessLocks.java waits with F_SETLKW for one of these other locks, the system sees a circle between two processes and refuses the wait with EDEADLK.
+There is no deadlock: who has the turn is about to release it.
 On linux this test then fails with "The locks of the data projects and of the processes cannot be used: IOException.".
 """); }
     var root= unitTestsProject(tmp, """
@@ -2572,8 +2572,7 @@ use base.Nat as Nat;
 Diary: base.DataEdit{}
 Music: base.DataRead{}
 GivesUp: InfoMain{ sys, arg -> Block#
-  .do{Block#(sys.sync.lockedUpTo(Duration.milliSeconds 50, {}, {}, Lists#[base.DataEdit](Diary), {_ -> arg}), Void)}
-  .loop{Block#(sys.sync.read(Music).paths({}), base.Continue#)}
+  .loop{Block#(sys.sync.lockedUpTo(Duration.milliSeconds 50, {}, {}, Lists#[base.DataEdit](Diary), {_ -> arg}), sys.sync.read(Music).paths({}), base.Continue#)}
   .return{arg}
   }
 Book: { #(s: mut base.System, w: base.RunningMain): Void -> s.sync.book(w).match{.ended _ -> Void; .booked -> Void; .notBooked -> Void} }
