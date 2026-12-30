@@ -351,7 +351,7 @@ This zip entry is dated [###]""", FsDsl.dumpErr(root, ex));
     Fs.ofV(() -> {
       try (var zip= new ZipOutputStream(bytes)){
         var e= new ZipEntry("a.fear");
-        e.setLastModifiedTime(FileTime.fromMillis(System.currentTimeMillis()));
+        e.setLastModifiedTime(FileTime.fromMillis(992_563_200_000L));
         zip.putNextEntry(e);
         zip.write("A".getBytes(UTF_8));
       }
