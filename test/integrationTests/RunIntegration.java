@@ -3203,6 +3203,8 @@ Shown: Main{sys -> Block#
       z.write(zipOf("B.txt"));
     }
     Files.createDirectories(p.resolve("empty"));
+    Fs.writeUtf8(tmp.resolve("else").resolve("X Y.txt"), "x");
+    folderLink(p.resolve("shared"), tmp.resolve("else"));
     var deep= zipOf("k.txt");
     for (var i= 0; i < 65; i += 1){
       var res= new ByteArrayOutputStream();
@@ -3233,20 +3235,22 @@ my_proj/bad.zip -> my_proj_fix/bad.zip
 my_proj/deep.zip//[###]//z.zip -> my_proj_fix/deep.zip//[###]//z.zip
 my_proj/empty -> my_proj_fix/empty
 my_proj/[###]n.x.txt -> my_proj/[###]n_.txt
+my_proj/shared -> my_proj_fix/shared
 my_proj/tool -> my_proj/tool.bin
 failed: 0
 left: 0
 """, managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
 Shown: Main{sys -> Block#
-  .let[Plan] plan= {Plans#(sys, `Str:"%s"`)}
+  .let[Plan] plan= {PlanInfo.of(PlanMain.main(sys, Infos.msg `Str:"%s"`))}
   .do{sys.out.println(plan.moves.flow.map{m -> (plan.shown(m.from) + (" -> ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/"))}.join("" |))}
-  .do{sys.out.println("failed: " + (MoveAll#(sys, plan).failed.size))}
+  .do{sys.out.println("failed: " + (MovedInfo.of(plan, MoveMain.main(sys, PlanInfo#plan)).failed.size))}
   .return{sys.out.println("left: " + (Plans#(sys, `Str:"%s"`).moves.size))}
   }
 """.formatted(p, p)));
     UserError.root = p;
     utils.Err.strCmp("hi\n", coordinator(p).main(p, stLib));
     utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
+    utils.Err.strCmp("x", Fs.readUtf8(tmp.resolve("my_proj_fix").resolve("shared").resolve("X Y.txt")));
   }
   @Test void theWindowOfTheManagerTellsWhatFixMovedAndWhatFixCouldNotMove(@TempDir Path tmp) throws Exception{
     var p= tmp.resolve("p");
@@ -3261,7 +3265,7 @@ Shown: Main{sys -> Block#
   .let[FsPath] p= {FsPaths.fromStr `Str:"%s"`}
   .let[List[Move]] moves= {Lists#("a", "b", "c").flow.map{n -> Moves#(PicturesOf.inside(p.str, n.upper + ".txt"), PicturesOf.inside(p.str, n + ".txt"), "")}.list}
   .let[Plan] plan= {{ .project -> p; .moves -> moves; }}
-  .let[Moved] r= {MoveAll.each(sys, plan)}
+  .let[Moved] r= {MovedInfo.of(plan, MovedInfo#(MoveAll.each(sys, plan)))}
   .do{r.done.flow.for(sys, {s, m -> s.out.println("moved " + (Told#(plan, m)))})}
   .return{r.failed.flow.for(sys, {s, f -> s.out.println("failed " + (Told#(plan, f.move)) + " " + (f.reason))})}
   }
@@ -3280,6 +3284,12 @@ Str:"[###]"
 already has the name taken.
 ok
 ok
+The fearless project
+Str:"[###]"
+already has the name taken.
+The fearless project in the folder
+Str:"[###]"
+is running. Nothing was changed: terminate that fearless project, then add it again.
 The folder
 Str:"[###]"
 already exists, and holds more than the file full_app.zip.
@@ -3287,14 +3297,40 @@ already exists, and holds more than the file full_app.zip.
 Named:{ #(name: Str, path: Str): Proj -> Projs#(name, False, Infos.map("path", Infos.msg path)) }
 Told:{ #(sys: mut System, a: Act): Void -> sys.out.println(sys.try#(sys.iso.self, {t -> Block#.openIso s = t .return{a.run s}}).run{ .ok _ -> "ok"; .info e -> ErrText#e }) }
 Shown: Main{sys -> Block#
-  .let[List[Proj]] all= {Lists#(Named#("manager_gui", `Str:"%s"`), Named#("taken", `Str:"%s"`))}
-  .do{Told#(sys, {s -> NewProject#(all).run(s, "taken")})}
-  .do{Told#(sys, {s -> NewProject#(all).run(s, "fresh")})}
-  .do{Told#(sys, {s -> ImportApp#(s, `Str:"%s"`, "old_app", "old_app.zip", {})})}
-  .return{Told#(sys, {s -> ImportApp#(s, `Str:"%s"`, "full_app", "full_app.zip", {})})}
+  .let[List[Proj]] all= {Lists#(Named#("manager_gui", `Str:"%1$s/manager_gui"`), Named#("taken", `Str:"%2$s"`), Projs#("runs", True, Infos.map("path", Infos.msg `Str:"%1$s/runs_app"`)))}
+  .let[Str] place= {`Str:"%1$s"`}
+  .do{Told#(sys, {s -> Block#(NewProject.run(s, all, "taken"), Void)})}
+  .do{Told#(sys, {s -> Block#(NewProject.run(s, all, "fresh"), Void)})}
+  .do{Told#(sys, {s -> ImportApp#(s, all, PicturesOf.inside(place, "old_app"), "old", "old_app.zip", {})})}
+  .do{Told#(sys, {s -> ImportApp#(s, all, PicturesOf.inside(place, "taken_app"), "taken", "taken_app.zip", {})})}
+  .do{Told#(sys, {s -> ImportApp#(s, all, PicturesOf.inside(place, "runs_app"), "runs", "runs_app.zip", {})})}
+  .return{Told#(sys, {s -> ImportApp#(s, all, PicturesOf.inside(place, "full_app"), "full", "full_app.zip", {})})}
   }
-""".formatted(place.resolve("manager_gui"), tmp.resolve("else"), place, place)));
+""".formatted(place, tmp.resolve("else"))));
     try (var ps= Files.list(place)){ assertEquals(List.of("fresh", "full_app", "manager_gui", "old_app"), ps.map(q -> q.getFileName().toString()).sorted().toList()); }
+  }
+  @Test void theWindowOfTheManagerKeepsADownloadOnlyIfItIsAZip(@TempDir Path tmp) throws Exception{
+    Fs.writeUtf8(tmp.resolve("page"), "<html>kit_lib.zip</html>");
+    Files.write(tmp.resolve("zip"), zipOf("a.fearless"));
+    utils.Err.strCmp("""
+The answer of
+https://a.org/kit_lib.zip
+is not a zip file. Nothing was changed: a page that shows a zip has a URL of its own, use the URL that downloads the zip.
+0
+ok
+same
+""", managerGuiWith(tmp, "Shown", List.of(), """
+Shown: Main{sys -> Block#
+  .let[FsPath] temp= {PicturesOf.inside(`Str:"%1$s"`, "temp/kit_lib.zip")}
+  .let[Act] page= {{s -> DownloadedZip#(s, "https://a.org/kit_lib.zip", temp, Files#s.dataRead.readBytes(PicturesOf.inside(`Str:"%1$s"`, "page")))}}
+  .let[Act] zip= {{s -> DownloadedZip#(s, "https://a.org/kit_lib.zip", temp, Files#s.dataRead.readBytes(PicturesOf.inside(`Str:"%1$s"`, "zip")))}}
+  .do{Told#(sys, page)}
+  .do{sys.out.println(Files#sys.dataRead.readBytes(temp).size)}
+  .do{Told#(sys, zip)}
+  .return{sys.out.println(Files#sys.dataRead.readBytes(temp).size == (Files#sys.dataRead.readBytes(PicturesOf.inside(`Str:"%1$s"`, "zip")).size) ? { .then -> "same"; .else -> "different" })}
+  }
+Told:{ #(sys: mut System, a: Act): Void -> sys.out.println(sys.try#(sys.iso.self, {t -> Block#.openIso s = t .return{a.run s}}).run{ .ok _ -> "ok"; .info e -> ErrText#e }) }
+""".formatted(tmp)));
   }
   @Test void theWindowOfTheManagerShowsTheLastCharactersOfALongLog(@TempDir Path tmp) throws InterruptedException{
     utils.Err.strCmp("""
@@ -3378,6 +3414,52 @@ Shown: Main{sys -> Block#
     var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=scrolled"), "Nothing:{}\n");
     var title= "The virtual pixels of the output of a that are above its view, after a scroll to its start and the end of a main of b:\n";
     utils.Err.strCmp(title+"0", title+out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l.substring("GuiProbe ".length())).collect(Collectors.joining("\n")));
+  }
+  @Test void theOutputThatAPersonScrolledStaysWhereItIsWhenItsStartIsRemoved(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    Map.of(
+      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
+      "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow")){
+    for (int i= 1; i <= 15000; i += 1){ out.print("line "+i+"\\n"); }
+    while (Files.exists(tmp) && !Files.exists(tmp.resolve("go"))){ Thread.sleep(20); }
+    for (int i= 15001; i <= 21000; i += 1){ out.print("line "+i+"\\n"); }
+    out.print("\\0Terminated\\n\\0");
+  }
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=cut"), "Nothing:{}\n");
+    var seen= out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l.substring("GuiProbe ".length())).toList();
+    assertEquals(3, seen.size(), out);
+    utils.Err.strCmp("top [line [###]], above [###], below [###], selected [line [###]]", seen.get(0));
+    assertEquals(seen.get(0).replaceFirst("below \\d+", ""), seen.get(1).replaceFirst("below \\d+", ""));
+    assertEquals("start removed: true", seen.get(2));
+  }
+  @Test void aClickThatIsHalfDoneWhenTheWindowOfTheManagerBecomesActiveAndShowsAChangeStillAsksItsAction(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    Map.of(
+      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
+      "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
+      "names_go", "{\"available\":null,\"busy\":{\"a\":"+a+"}}",
+      "packages", "{\"state\":\"changed\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}",
+      "refreshcache", ""
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  var tmp= Path.of(args[0]).getParent();
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(tmp.resolve(verb.toLowerCase()+(verb.equals("Names") && Files.exists(tmp.resolve("go")) ? "_go" : "")+".txt")));
+""");
+    managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=half"), "Nothing:{}\n");
+    assertEquals(1, Fs.readUtf8(tmp.resolve("log.txt")).lines().filter("RefreshCache"::equals).count());
   }
   @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
     var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
