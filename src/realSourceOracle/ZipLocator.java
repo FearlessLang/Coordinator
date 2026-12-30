@@ -7,10 +7,6 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -70,8 +66,6 @@ public final class ZipLocator{
     return res;
   }
   static final long futureTolerance= 86_400_000;
-  // A time of a zip entry has no time zone: reading it as UTC gives the same result on every machine.
-  static long asUtc(long t){ return LocalDateTime.ofInstant(Instant.ofEpochMilli(t), ZoneId.systemDefault()).toInstant(ZoneOffset.UTC).toEpochMilli(); }
   private static ZipInputStream zipStream(Path diskZip, byte[] bytes) throws IOException{
     return bytes==null
       ? new ZipInputStream(Fs.newInputStream(diskZip), UTF_8)

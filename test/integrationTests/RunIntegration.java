@@ -75,12 +75,12 @@ import core.OtherPackages;
 import fileSupport.JUnitReport;
 import naiveBackend.Backend;
 import naiveBackend.BackendTools;
-import realSourceOracle.LongPath;
 import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.SourceOracleWithAutoload;
 import resources.ResolveResource;
 import testBuildBase.BaseCacheBuilder;
 import testHelperFs.FsDsl;
+import testHelperFs.LongPath;
 import tools.Fs;
 import tools.JavacTool;
 import tools.PathClassLoader;
@@ -3084,7 +3084,7 @@ A: Main{sys -> Block#
     var made= folder.resolve(Fs.isWindows() ? "made" : name);
     Fs.ensureDir(made.resolve(inside).getParent());
     Fs.of(() -> Fs.write(made.resolve(inside), new byte[]{(byte)content}));
-    if (Fs.isWindows()){ Fs.ofV(() -> LongPath.move(LongPath.of(made), LongPath.of(folder, name))); }
+    if (Fs.isWindows()){ LongPath.move(LongPath.of(made), LongPath.of(folder, name)); }
   }
   String afterAppliedManager(Path tmp, String main){
     var launcher= fakeMessage(tmp, """
