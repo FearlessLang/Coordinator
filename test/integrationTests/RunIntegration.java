@@ -3177,6 +3177,33 @@ Shown: Main{sys -> Block#
     utils.Err.strCmp("hi\n", coordinator(p).main(p, stLib));
     utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
   }
+  @Test void theWindowOfTheManagerAddsAProjectOnlyWhereItCanStay(@TempDir Path tmp) throws Exception{
+    var place= tmp.resolve("place");
+    Files.createDirectories(place.resolve("manager_gui"));
+    Files.createDirectories(place.resolve("old_app").resolve(".out"));
+    Files.createDirectories(place.resolve("full_app").resolve("mine"));
+    utils.Err.strCmp("""
+The fearless project
+Str:"[###]"
+already has the name taken.
+ok
+ok
+The folder
+Str:"[###]"
+already exists, and holds more than the file full_app.zip.
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
+Named:{ #(name: Str, path: Str): Proj -> Projs#(name, False, Infos.map("path", Infos.msg path)) }
+Told:{ #(sys: mut System, a: Act): Void -> sys.out.println(sys.try#(sys.iso.self, {t -> Block#.openIso s = t .return{a.run s}}).run{ .ok _ -> "ok"; .info e -> ErrText#e }) }
+Shown: Main{sys -> Block#
+  .let[List[Proj]] all= {Lists#(Named#("manager_gui", `Str:"%s"`), Named#("taken", `Str:"%s"`))}
+  .do{Told#(sys, {s -> NewProject#(all).run(s, "taken")})}
+  .do{Told#(sys, {s -> NewProject#(all).run(s, "fresh")})}
+  .do{Told#(sys, {s -> ImportApp#(s, `Str:"%s"`, "old_app", "old_app.zip", {})})}
+  .return{Told#(sys, {s -> ImportApp#(s, `Str:"%s"`, "full_app", "full_app.zip", {})})}
+  }
+""".formatted(place.resolve("manager_gui"), tmp.resolve("else"), place, place)));
+    try (var ps= Files.list(place)){ assertEquals(List.of("fresh", "full_app", "manager_gui", "old_app"), ps.map(q -> q.getFileName().toString()).sorted().toList()); }
+  }
   @Test void theWindowOfTheManagerShowsTheLastCharactersOfALongLog(@TempDir Path tmp) throws InterruptedException{
     utils.Err.strCmp("""
 100000 00E9 007A
