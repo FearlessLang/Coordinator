@@ -55,6 +55,7 @@ public final class GuiProbe{
       else if (mode.equals("sideways")){ resized(frame, true); }
       else if (mode.equals("upwards")){ resized(frame, false); }
       else if (mode.equals("presses")){ presses(frame); }
+      else if (mode.equals("kept")){ kept(frame); }
       else{
         Thread.sleep(1000);
         EventQueue.invokeAndWait(() -> measure(mode, frame));
@@ -95,6 +96,36 @@ public final class GuiProbe{
     click(frame, "b: idle");
     Files.createFile(tmp.resolve("go"));
     drained(frame);
+  }
+  static void kept(Object frame) throws Exception{
+    click(frame, "keep 90");
+    drained(frame);
+    view(frame, 100);
+    view(frame, 50);
+    click(frame, "keep 60");
+    drained(frame);
+    view(frame, 100);
+    click(frame, "keep 3");
+    drained(frame);
+    view(frame, 100);
+  }
+  static void view(Object frame, int percent) throws Exception{
+    outputWhen(frame, a -> {
+      if ((boolean) get(frame, "layoutDirty")){ return false; }
+      int y= (int) get(a, "scrollY")*percent/100;
+      var line= ((List<?>) get(a, "lines")).get((int) method(a, "lineAt", int.class).invoke(a, y));
+      if (percent < 100){
+        method(a, "moveTo", int.class, boolean.class).invoke(a, method(line, "start").invoke(line), false);
+        method(a, "moveTo", int.class, boolean.class).invoke(a, method(line, "end").invoke(line), true);
+        method(a, "scrollTo", int.class, int.class).invoke(a, 0, y);
+      }
+      int start= (int) method(line, "start").invoke(line);
+      var buf= (StringBuilder) get(a, "buf");
+      int end= buf.indexOf("\n", start);
+      System.out.println("GuiProbe top ["+buf.substring(start, end < 0 ? buf.length() : end)+"], above "+(y - (int) method(line, "y").invoke(line))+", below "+((int) method(a, "maxScrollY").invoke(a) - y)
+        +", selected ["+buf.substring((int) method(a, "selA").invoke(a), (int) method(a, "selB").invoke(a))+"]");
+      return true;
+    });
   }
   static void compiles(Object frame, Path tmp) throws Exception{
     click(frame, "a: code, busy");
