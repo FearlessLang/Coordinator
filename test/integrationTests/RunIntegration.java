@@ -1273,6 +1273,29 @@ Active: Main{ sys -> sys.gui.run{f -> f.title "active" .onActivate{sys.out.print
     var seen= probe(tmp, root, "activated");
     assertEquals(List.of("start", "active", "active"), seen.subList(seen.indexOf("start"), seen.size()));
   }
+  @Test void theLinesInViewOfATextAreaStayWhenKeepLastRemovesTheStartOfTheText(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Lists as Lists;
+use base.Slots as Slots;
+use base.TextArea as TextArea;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Kept: Main{ sys -> Block#
+  .let a= {Slots#[mut TextArea]}
+  .return{sys.gui.run{f -> f.title "kept" .virtualPixelSpace(WidthNat#400, HeightNat#200).content.border{::
+    .north.pane{p -> Block#(Lists#(90, 60, 3).flow.for{n -> Block#(p.button{:: .text("keep " + n) .action{Block#(a!.keepLast(n * 9), base.Void)}}, base.Void)}, p.fill)}
+    .center.textArea{:: .fill .text((101 =~~= 200).flow.map{n -> "line " + n}.join("" |)) .save a}
+    }}}
+  }
+""");
+    var seen= probe(tmp, root, "kept");
+    utils.Err.strCmp("top [line [###]], above [###], below 0, selected []", seen.get(0));
+    utils.Err.strCmp("top [line [###]], above [###], below [###], selected [line [###]]", seen.get(1));
+    assertEquals(seen.get(1), seen.get(2));
+    utils.Err.strCmp("top [], above 0, below [###], selected []", seen.get(3));
+  }
   @Test void aPressWhereTheCaretOfAnOffsetIsDrawnLeavesTheCaretThereAlsoInALineOfTwoDirections(@TempDir Path tmp) throws IOException{
     assertEquals(List.of("each offset is pressed"), probe(tmp, "testGuiHebrewDigits", "presses"));
   }
