@@ -3164,17 +3164,39 @@ my_proj/deep.zip//[###]//z.zip -> my_proj_fix/deep.zip//[###]//z.zip
 my_proj/empty -> my_proj_fix/empty
 my_proj/[###]n.x.txt -> my_proj/[###]n_.txt
 my_proj/tool -> my_proj/tool.bin
+failed: 0
 left: 0
 """, managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
 Shown: Main{sys -> Block#
   .let[Plan] plan= {Plans#(sys, `Str:"%s"`)}
   .do{sys.out.println(plan.moves.flow.map{m -> (plan.shown(m.from) + (" -> ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/"))}.join("" |))}
-  .do{MoveAll#(plan).run sys}
+  .do{sys.out.println("failed: " + (MoveAll#(sys, plan).failed.size))}
   .return{sys.out.println("left: " + (Plans#(sys, `Str:"%s"`).moves.size))}
   }
 """.formatted(p, p)));
     UserError.root = p;
     utils.Err.strCmp("hi\n", coordinator(p).main(p, stLib));
+    utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
+  }
+  @Test void theWindowOfTheManagerTellsWhatFixMovedAndWhatFixCouldNotMove(@TempDir Path tmp) throws Exception{
+    var p= tmp.resolve("p");
+    for (var n : List.of("A.txt", "C.txt")){ Fs.writeUtf8(p.resolve(n), n); }
+    utils.Err.strCmp("""
+moved p/A.txt p/a.txt
+moved p/C.txt p/c.txt
+failed p/B.txt p/b.txt NoSuchFileException.
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
+Told:{ #(plan: Plan, m: Move): Str -> (plan.shown(m.from) + (" ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/")) }
+Shown: Main{sys -> Block#
+  .let[FsPath] p= {FsPaths.fromStr `Str:"%s"`}
+  .let[List[Move]] moves= {Lists#("a", "b", "c").flow.map{n -> Moves#(PicturesOf.inside(p.str, n.upper + ".txt"), PicturesOf.inside(p.str, n + ".txt"), "")}.list}
+  .let[Plan] plan= {{ .project -> p; .moves -> moves; }}
+  .let[Moved] r= {MoveAll.each(sys, plan)}
+  .do{r.done.flow.for(sys, {s, m -> s.out.println("moved " + (Told#(plan, m)))})}
+  .return{r.failed.flow.for(sys, {s, f -> s.out.println("failed " + (Told#(plan, f.move)) + " " + (f.reason))})}
+  }
+""".formatted(p)));
+    utils.Err.strCmp("A.txtC.txt", Fs.readUtf8(p.resolve("a.txt"))+Fs.readUtf8(p.resolve("c.txt")));
     utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
   }
   @Test void theWindowOfTheManagerAddsAProjectOnlyWhereItCanStay(@TempDir Path tmp) throws Exception{
