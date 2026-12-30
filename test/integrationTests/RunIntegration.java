@@ -2551,6 +2551,46 @@ How to fix
     assertEquals(Coordinator.ProjectState.upToDate, c.state(diary, "data"));
     assertFalse(Fs.exists(left));
   }
+  @Test void waitingForALockIsNeverReportedAsADeadlock(@TempDir Path tmp){
+    if (Fs.isMac()){ fail("""
+On macOS this scenario was never run. Delete this fail and run the test: it must pass.
+Four processes GivesUp gave up on Diary: one thread of each of them still waits, with fcntl(F_SETLKW), for a lock that the process of Holder has.
+Then Holder and these processes use the lock table all the time, so Holder often finds that one of them has the lock of the table.
+When LockTable.java waits for the lock of the table with F_SETLKW, the system sees a circle between these two processes and refuses the wait with EDEADLK.
+There is no deadlock: who has the lock of the table is about to release it.
+On linux this test then fails with "The locks of the data projects and of the processes cannot be used: IOException.".
+"""); }
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.InfoMain as InfoMain;
+use base.Infos as Infos;
+use base.Duration as Duration;
+use base.Block as Block;
+use base.Lists as Lists;
+use base.Void as Void;
+use base.Nat as Nat;
+Diary: base.DataEdit{}
+Music: base.DataRead{}
+GivesUp: InfoMain{ sys, arg -> Block#
+  .do{Block#(sys.sync.lockedUpTo(Duration.milliSeconds 50, {}, {}, Lists#[base.DataEdit](Diary), {_ -> arg}), Void)}
+  .loop{Block#(sys.sync.read(Music).paths({}), base.Continue#)}
+  .return{arg}
+  }
+Book: { #(s: mut base.System, w: base.RunningMain): Void -> s.sync.book(w).match{.ended _ -> Void; .booked -> Void; .notBooked -> Void} }
+Start: { #(s: mut base.System): base.RunningMain -> s.sync.start(GivesUp, Infos.msg "", {}) }
+Holder: Main{ sys -> sys.sync.locked({}, Lists#[base.DataEdit](Diary), {Block#
+  .let ws= {Lists#(Start#sys, Start#sys, Start#sys, Start#sys)}
+  .var[Nat] i= {0}
+  .loop{i.get == 1500 ? {.then -> base.Break#; .else -> Block#(Book#(sys, ws.get(i.get.aluRem 4)), i.set(i.get + 1), base.Continue#)}}
+  .return{sys.out.println "no deadlock"}
+  }) }
+""");
+    var diary= tmp.resolve("diary");
+    Fs.writeUtf8(diary.resolve("diary.fearless"), "");
+    var music= tmp.resolve("music");
+    Fs.writeUtf8(music.resolve("music.fearless"), "");
+    utils.Err.strCmp("no deadlock\n", main(root, List.of("-DfearlessData.p.Diary="+PathClassLoader.argOf(diary), lock("p.Diary", diary), "-DfearlessData.p.Music="+PathClassLoader.argOf(music), lock("p.Music", music))));
+  }
   @Test void aWrittenNameThatTheShapeRulesRefuseIsRefused(@TempDir Path tmp){
     var name= "a".repeat(192);
     var root= unitTestsProject(tmp, """
