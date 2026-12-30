@@ -1265,6 +1265,14 @@ Divided: Main{ sys -> sys.gui.run{f -> f.title "divided" .virtualPixelSpace(Widt
     var title= "The virtual pixels of the caret of the text area of testGuiSpaces that are past the right edge of its view:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiSpaces", "caret")));
   }
+  @Test void onActivateRunsEachTimeTheWindowBecomesTheActiveWindow(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+Active: Main{ sys -> sys.gui.run{f -> f.title "active" .onActivate{sys.out.println "GuiProbe active"} .content.pane{::}} }
+""");
+    var seen= probe(tmp, root, "activated");
+    assertEquals(List.of("start", "active", "active"), seen.subList(seen.indexOf("start"), seen.size()));
+  }
   @Test void theLinesInViewOfATextAreaStayWhenKeepLastRemovesTheStartOfTheText(@TempDir Path tmp) throws IOException{
     var root= unitTestsProject(tmp, """
 use base.Main as Main;

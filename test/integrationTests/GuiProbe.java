@@ -6,6 +6,7 @@ import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -55,6 +56,7 @@ public final class GuiProbe{
       else if (mode.equals("sideways")){ resized(frame, true); }
       else if (mode.equals("upwards")){ resized(frame, false); }
       else if (mode.equals("presses")){ presses(frame); }
+      else if (mode.equals("activated")){ activated(frame); }
       else if (mode.equals("kept")){ kept(frame); }
       else{
         Thread.sleep(1000);
@@ -95,6 +97,22 @@ public final class GuiProbe{
     while (!Files.readString(tmp.resolve("log.txt")).contains("Packages Name(a)\n")){ Thread.sleep(20); }
     click(frame, "b: idle");
     Files.createFile(tmp.resolve("go"));
+    drained(frame);
+  }
+  static void activated(Object frame) throws Exception{
+    Thread.sleep(1000);
+    drained(frame);
+    System.out.println("GuiProbe start");
+    var w= (Window) get(get(frame, "stage"), "f");
+    var replaced= new WindowEvent(new Window(w), WindowEvent.WINDOW_LOST_FOCUS);
+    var lost= new WindowEvent(w, WindowEvent.WINDOW_LOST_FOCUS);
+    var gained= new WindowEvent(w, WindowEvent.WINDOW_GAINED_FOCUS);
+    EventQueue.invokeAndWait(() -> List.of(lost, gained, gained, replaced, gained, lost, gained).forEach(e -> {
+      for (var l : w.getWindowFocusListeners()){
+        if (e.getID() == WindowEvent.WINDOW_LOST_FOCUS){ l.windowLostFocus(e); }
+        else{ l.windowGainedFocus(e); }
+      }
+    }));
     drained(frame);
   }
   static void kept(Object frame) throws Exception{
