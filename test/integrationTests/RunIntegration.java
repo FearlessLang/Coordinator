@@ -4693,6 +4693,38 @@ Hello:Main{s->base.Debug#("from z")}
     if (waiter.isAlive()){ child.kill(); fail("first! did not return within 60s while the later elements diverge:\n"+out); }
     utils.Err.strCmp("0\n", out.toString());
   }
+  @Test void testForkJoin() throws InterruptedException{ testOk("testForkJoin"); }
+  String runForkJoinMain(String main) throws InterruptedException{
+    var root= ResolveResource.integrationTests.resolve("testForkJoinTraces");
+    compileOk("testForkJoinTraces");
+    var out= new StringBuilder();
+    Coordinator.startMain(root, ResolveResource.stLibPath, main, Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), coordinator(root).sharedClasspath(), out::append).await();
+    return out.toString();
+  }
+  @Test void anErrorInAParallelArgumentHasTheTraceOfTheSequentialRun() throws InterruptedException{
+    utils.Err.strCmp("""
+deep
+imm Deep#(_) error line: 9 in file _traces/_rank_app.fear
+imm True.if(_) error line: [###] in file datatypes/bools.fear
+imm Bool?(_) error line: [###] in file datatypes/bools.fear
+imm Deep#(_) error line: 8 in file _traces/_rank_app.fear
+imm Deep#(_) error line: 12 in file _traces/_rank_app.fear
+imm False.if(_) error line: [###] in file datatypes/bools.fear
+imm Bool?(_) error line: [###] in file datatypes/bools.fear
+imm Deep#(_) error line: 8 in file _traces/_rank_app.fear
+imm Direct#(_) error line: 17 in file _traces/_rank_app.fear
+imm DeepMain.main(_) error line: 20 in file _traces/_rank_app.fear
+""", runForkJoinMain("traces.DeepMain"));
+  }
+  @Test void anErrorInTheLastArgumentOfForkJoinHasTheTraceOfTheSequentialRun() throws InterruptedException{
+    utils.Err.strCmp("""
+last
+imm Fails#(_) error line: 7 in file _traces/_rank_app.fear
+imm LastMain.main(_) error line: 21 in file _traces/_rank_app.fear
+imm ForkJoin#(_,_,_) error line: [###] in file fork_join.fear
+imm LastMain.main(_) error line: 21 in file _traces/_rank_app.fear
+""", runForkJoinMain("traces.LastMain"));
+  }
   static boolean recursionCompiled;
   String runRecursionMain(String main) throws InterruptedException{
     var root= ResolveResource.integrationTests.resolve("runRecursion");
