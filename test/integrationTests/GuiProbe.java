@@ -58,6 +58,8 @@ public final class GuiProbe{
       else if (mode.equals("presses")){ presses(frame); }
       else if (mode.equals("activated")){ activated(frame); }
       else if (mode.equals("kept")){ kept(frame); }
+      else if (mode.equals("half")){ half(frame, Path.of(System.getProperty("probe.tmp"))); }
+      else if (mode.equals("cut")){ cut(frame, Path.of(System.getProperty("probe.tmp"))); }
       else{
         Thread.sleep(1000);
         EventQueue.invokeAndWait(() -> measure(mode, frame));
@@ -107,13 +109,57 @@ public final class GuiProbe{
     var replaced= new WindowEvent(new Window(w), WindowEvent.WINDOW_LOST_FOCUS);
     var lost= new WindowEvent(w, WindowEvent.WINDOW_LOST_FOCUS);
     var gained= new WindowEvent(w, WindowEvent.WINDOW_GAINED_FOCUS);
-    EventQueue.invokeAndWait(() -> List.of(lost, gained, gained, replaced, gained, lost, gained).forEach(e -> {
-      for (var l : w.getWindowFocusListeners()){
-        if (e.getID() == WindowEvent.WINDOW_LOST_FOCUS){ l.windowLostFocus(e); }
-        else{ l.windowGainedFocus(e); }
-      }
-    }));
+    EventQueue.invokeAndWait(() -> List.of(lost, gained, gained, replaced, gained, lost, gained).forEach(e -> focus(w, e)));
     drained(frame);
+  }
+  static void focus(Window w, WindowEvent e){
+    for (var l : w.getWindowFocusListeners()){
+      if (e.getID() == WindowEvent.WINDOW_LOST_FOCUS){ l.windowLostFocus(e); }
+      else{ l.windowGainedFocus(e); }
+    }
+  }
+  static void half(Object frame, Path tmp) throws Exception{
+    click(frame, "a: code");
+    var at= new Point[1];
+    while (at[0] == null){
+      click(frame, "Project");
+      drained(frame);
+      EventQueue.invokeAndWait(() -> {
+        try{
+          if ((boolean) get(frame, "layoutDirty")){ return; }
+          var p= pressed(frame, "Look again").orElseThrow();
+          if (get(get(frame, "mouse"), "gesture").toString().contains("_Button")){ at[0] = p; return; }
+          released(frame, p);
+        }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+    }
+    Files.createFile(tmp.resolve("go"));
+    var w= (Window) get(get(frame, "stage"), "f");
+    EventQueue.invokeAndWait(() -> List.of(WindowEvent.WINDOW_LOST_FOCUS, WindowEvent.WINDOW_GAINED_FOCUS).forEach(id -> focus(w, new WindowEvent(w, id))));
+    var seen= new boolean[1];
+    while (!seen[0]){
+      Thread.sleep(20);
+      EventQueue.invokeAndWait(() -> {
+        try{ seen[0] = button(get(frame, "top"), "a: code, busy").isPresent() && button(get(frame, "top"), "Terminate").isPresent(); }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+    }
+    drained(frame);
+    EventQueue.invokeAndWait(() -> {
+      try{ released(frame, at[0]); }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
+    drained(frame);
+  }
+  static void cut(Object frame, Path tmp) throws Exception{
+    click(frame, "a: code");
+    outputWhen(frame, a -> !(boolean) get(frame, "layoutDirty") && ((StringBuilder) get(a, "buf")).toString().endsWith("line 15000\n"));
+    view(frame, 95);
+    Files.createFile(tmp.resolve("go"));
+    outputWhen(frame, a -> !(boolean) get(frame, "layoutDirty") && ((StringBuilder) get(a, "buf")).toString().endsWith("line 21000\n[ended]\n"));
+    view(frame, 100);
+    outputWhen(frame, a -> { System.out.println("GuiProbe start removed: "+(((StringBuilder) get(a, "buf")).indexOf("line 1\n") < 0)); return true; });
   }
   static void kept(Object frame) throws Exception{
     click(frame, "keep 90");
@@ -374,16 +420,25 @@ public final class GuiProbe{
     }
   }
   static boolean clicked(Object frame, String text) throws ReflectiveOperationException{
+    var at= pressed(frame, text);
+    if (at.isPresent()){ released(frame, at.get()); }
+    return at.isPresent();
+  }
+  static Optional<Point> pressed(Object frame, String text) throws ReflectiveOperationException{
     var top= get(frame, "top");
     var button= button(top, text);
-    if (button.isEmpty()){ return false; }
+    if (button.isEmpty()){ return Optional.empty(); }
     var surface= (JComponent) get(top, "component");
     var b= (JComponent) get(button.get(), "component");
     var at= SwingUtilities.convertPoint(b, b.getWidth()/2, b.getHeight()/2, surface);
     var mouse= get(frame, "mouse");
     method(mouse, "mousePressed", MouseEvent.class).invoke(mouse, new MouseEvent(surface, MouseEvent.MOUSE_PRESSED, 0, InputEvent.BUTTON1_DOWN_MASK, at.x, at.y, 1, false, MouseEvent.BUTTON1));
+    return Optional.of(at);
+  }
+  static void released(Object frame, Point at) throws ReflectiveOperationException{
+    var surface= (JComponent) get(get(frame, "top"), "component");
+    var mouse= get(frame, "mouse");
     method(mouse, "mouseReleased", MouseEvent.class).invoke(mouse, new MouseEvent(surface, MouseEvent.MOUSE_RELEASED, 0, 0, at.x, at.y, 1, false, MouseEvent.BUTTON1));
-    return true;
   }
   static Optional<Object> button(Object w, String text) throws ReflectiveOperationException{
     if (List.of("_base._Button", "_base._Label").contains(w.getClass().getName()) && get(w, "text").equals(text)){ return Optional.of(w); }
