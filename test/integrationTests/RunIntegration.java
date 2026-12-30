@@ -3105,7 +3105,7 @@ Shown: Main{sys -> Block#
 """.formatted(tmp.resolve("manager_gui"))));
   }
   @Test void theWindowOfTheManagerIsQuickWhenALongTextFollowsManyShortOnes(@TempDir Path tmp) throws InterruptedException{
-    utils.Err.strCmp("98304\n", managerGuiWith(tmp, "Shown", List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError"), """
+    utils.Err.strCmp("106496\n", managerGuiWith(tmp, "Shown", List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError"), """
 Arrives: { #(out: Out, text: UStr, times: Nat): Out -> times == 0 ? {
   .then -> out;
   .else -> this#(Outs.last(Outs#(out.path, out.parts ++ (Lists#text), out.dropped)), text, times - 1);
@@ -3116,6 +3116,53 @@ Shown: Main{sys -> Block#
   .return{sys.out.println(Outs.text(out.parts).size)}
   }
 """));
+  }
+  @Test void afterFixTheCompilerAcceptsEachNameOfTheProject(@TempDir Path tmp) throws Exception{
+    var p= tmp.resolve("my_proj");
+    Map.of(
+      "Hello.fearless", "", "_hello/_rank_app.fear", "Hi:base.Main{s->base.Debug#(\"hi\")}\n",
+      "Photo (1).JPG", "x", "README", "x", "2024/con.txt", "x", "A b/C.min.JS", "x", "n".repeat(190)+".x.txt", "x",
+      ".notes/con.txt", "x", ".notes/ok", "x", "a", "x"
+      ).forEach((name, text) -> Fs.writeUtf8(p.resolve(name), text));
+    Files.write(p.resolve("tool"), new byte[]{(byte)0xFF});
+    Files.write(p.resolve("bad.zip"), new byte[]{1});
+    Files.write(p.resolve("a.zip"), zipOf("ok.txt"));
+    try (var z= new ZipOutputStream(Files.newOutputStream(p.resolve("Docs.ZIP")))){
+      for (var n : List.of("Q q.txt", "ok/In.txt", "void/")){ z.putNextEntry(new ZipEntry(n)); }
+      z.putNextEntry(new ZipEntry("in.zip"));
+      z.write(zipOf("B.txt"));
+    }
+    Files.createDirectories(p.resolve("empty"));
+    utils.Err.strCmp("""
+my_proj/.notes/con.txt -> my_proj/.notes/_con.txt
+my_proj/2024/con.txt -> my_proj/2024/pcon.txt
+my_proj/2024 -> my_proj/p2024
+my_proj/A b/C.min.JS -> my_proj/A b/c.min.js
+my_proj/A b -> my_proj/a_b
+my_proj/Docs.ZIP//Q q.txt -> my_proj/Docs.ZIP//q_q.txt
+my_proj/Docs.ZIP//in.zip//B.txt -> my_proj/Docs.ZIP//in.zip//b.txt
+my_proj/Docs.ZIP//ok/In.txt -> my_proj/Docs.ZIP//ok/in.txt
+my_proj/Docs.ZIP//void -> my_proj_fix/Docs.ZIP//void
+my_proj/Docs.ZIP -> my_proj/docs.zip
+my_proj/Hello.fearless -> my_proj/hello.fearless
+my_proj/Photo (1).JPG -> my_proj/photo_1.jpg
+my_proj/README -> my_proj/readme.txt
+my_proj/a -> my_proj/a.txt
+my_proj/bad.zip -> my_proj_fix/bad.zip
+my_proj/empty -> my_proj_fix/empty
+my_proj/[###]n.x.txt -> my_proj/[###]n_.txt
+my_proj/tool -> my_proj/tool.bin
+left: 0
+""", managerGuiWith(tmp, "Shown", List.of(), """
+Shown: Main{sys -> Block#
+  .let[Plan] plan= {Plans#(sys, `Str:"%s"`)}
+  .do{sys.out.println(plan.moves.flow.map{m -> (plan.shown(m.from) + (" -> ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/"))}.join("" |))}
+  .do{MoveAll#(plan).run sys}
+  .return{sys.out.println("left: " + (Plans#(sys, `Str:"%s"`).moves.size))}
+  }
+""".formatted(p, p)));
+    UserError.root = p;
+    utils.Err.strCmp("hi\n", coordinator(p).main(p, stLib));
   }
   static String infoMsg(String text){ return "\""+text.replace("\\", "\\\\").replace("\"", "\\\"")+"\""; }
   @Test void theWindowOfTheManagerSelectsTheProjectClickedWhileTheAnswerOfTheClickBeforeIsOnItsWay(@TempDir Path tmp) throws Exception{
