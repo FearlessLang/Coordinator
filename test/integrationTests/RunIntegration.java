@@ -3144,7 +3144,7 @@ Shown: Main{sys -> Block#
 """.formatted(tmp.resolve("manager_gui"))));
   }
   @Test void theWindowOfTheManagerIsQuickWhenALongTextFollowsManyShortOnes(@TempDir Path tmp) throws InterruptedException{
-    utils.Err.strCmp("98304\n", managerGuiWith(tmp, "Shown", List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError"), """
+    utils.Err.strCmp("106496\n", managerGuiWith(tmp, "Shown", List.of("-XX:+UnlockExperimentalVMOptions", "-XX:+UseEpsilonGC", "-Xmx512m", "-XX:+ExitOnOutOfMemoryError"), """
 Arrives: { #(out: Out, text: UStr, times: Nat): Out -> times == 0 ? {
   .then -> out;
   .else -> this#(Outs.last(Outs#(out.path, out.parts ++ (Lists#text), out.dropped)), text, times - 1);
@@ -3153,6 +3153,130 @@ Shown: Main{sys -> Block#
   .let[List[UStr]] short= {(1 =~~= 50000).flow.map{_ -> ("." |).u}.list}
   .let out= {Arrives#(Outs#("hello", short, 0), ("x".repeat 8192).u, 13)}
   .return{sys.out.println(Outs.text(out.parts).size)}
+  }
+"""));
+  }
+  @Test void afterFixTheCompilerAcceptsEachNameOfTheProject(@TempDir Path tmp) throws Exception{
+    var p= tmp.resolve("my_proj");
+    Map.of(
+      "Hello.fearless", "", "_hello/_rank_app.fear", "Hi:base.Main{s->base.Debug#(\"hi\")}\n",
+      "Photo (1).JPG", "x", "README", "x", "2024/con.txt", "x", "A b/C.min.JS", "x", "n".repeat(190)+".x.txt", "x",
+      ".notes/con.txt", "x", ".notes/ok", "x", "a", "x"
+      ).forEach((name, text) -> Fs.writeUtf8(p.resolve(name), text));
+    Files.write(p.resolve("tool"), new byte[]{(byte)0xFF});
+    Files.write(p.resolve("bad.zip"), new byte[]{1});
+    Files.write(p.resolve("a.zip"), zipOf("ok.txt"));
+    try (var z= new ZipOutputStream(Files.newOutputStream(p.resolve("Docs.ZIP")))){
+      for (var n : List.of("Q q.txt", "ok/In.txt", "void/")){ z.putNextEntry(new ZipEntry(n)); }
+      z.putNextEntry(new ZipEntry("in.zip"));
+      z.write(zipOf("B.txt"));
+    }
+    Files.createDirectories(p.resolve("empty"));
+    var deep= zipOf("k.txt");
+    for (var i= 0; i < 65; i += 1){
+      var res= new ByteArrayOutputStream();
+      try (var z= new ZipOutputStream(res)){
+        z.putNextEntry(new ZipEntry("k.txt"));
+        z.putNextEntry(new ZipEntry("z.zip"));
+        z.write(deep);
+      }
+      deep = res.toByteArray();
+    }
+    Files.write(p.resolve("deep.zip"), deep);
+    utils.Err.strCmp("""
+my_proj/.notes/con.txt -> my_proj/.notes/_con.txt
+my_proj/2024/con.txt -> my_proj/2024/pcon.txt
+my_proj/2024 -> my_proj/p2024
+my_proj/A b/C.min.JS -> my_proj/A b/c.min.js
+my_proj/A b -> my_proj/a_b
+my_proj/Docs.ZIP//Q q.txt -> my_proj/Docs.ZIP//q_q.txt
+my_proj/Docs.ZIP//in.zip//B.txt -> my_proj/Docs.ZIP//in.zip//b.txt
+my_proj/Docs.ZIP//ok/In.txt -> my_proj/Docs.ZIP//ok/in.txt
+my_proj/Docs.ZIP//void -> my_proj_fix/Docs.ZIP//void
+my_proj/Docs.ZIP -> my_proj/docs.zip
+my_proj/Hello.fearless -> my_proj/hello.fearless
+my_proj/Photo (1).JPG -> my_proj/photo_1.jpg
+my_proj/README -> my_proj/readme.txt
+my_proj/a -> my_proj/a.txt
+my_proj/bad.zip -> my_proj_fix/bad.zip
+my_proj/deep.zip//[###]//z.zip -> my_proj_fix/deep.zip//[###]//z.zip
+my_proj/empty -> my_proj_fix/empty
+my_proj/[###]n.x.txt -> my_proj/[###]n_.txt
+my_proj/tool -> my_proj/tool.bin
+failed: 0
+left: 0
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
+Shown: Main{sys -> Block#
+  .let[Plan] plan= {Plans#(sys, `Str:"%s"`)}
+  .do{sys.out.println(plan.moves.flow.map{m -> (plan.shown(m.from) + (" -> ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/"))}.join("" |))}
+  .do{sys.out.println("failed: " + (MoveAll#(sys, plan).failed.size))}
+  .return{sys.out.println("left: " + (Plans#(sys, `Str:"%s"`).moves.size))}
+  }
+""".formatted(p, p)));
+    UserError.root = p;
+    utils.Err.strCmp("hi\n", coordinator(p).main(p, stLib));
+    utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
+  }
+  @Test void theWindowOfTheManagerTellsWhatFixMovedAndWhatFixCouldNotMove(@TempDir Path tmp) throws Exception{
+    var p= tmp.resolve("p");
+    for (var n : List.of("A.txt", "C.txt")){ Fs.writeUtf8(p.resolve(n), n); }
+    utils.Err.strCmp("""
+moved p/A.txt p/a.txt
+moved p/C.txt p/c.txt
+failed p/B.txt p/b.txt NoSuchFileException.
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
+Told:{ #(plan: Plan, m: Move): Str -> (plan.shown(m.from) + (" ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/")) }
+Shown: Main{sys -> Block#
+  .let[FsPath] p= {FsPaths.fromStr `Str:"%s"`}
+  .let[List[Move]] moves= {Lists#("a", "b", "c").flow.map{n -> Moves#(PicturesOf.inside(p.str, n.upper + ".txt"), PicturesOf.inside(p.str, n + ".txt"), "")}.list}
+  .let[Plan] plan= {{ .project -> p; .moves -> moves; }}
+  .let[Moved] r= {MoveAll.each(sys, plan)}
+  .do{r.done.flow.for(sys, {s, m -> s.out.println("moved " + (Told#(plan, m)))})}
+  .return{r.failed.flow.for(sys, {s, f -> s.out.println("failed " + (Told#(plan, f.move)) + " " + (f.reason))})}
+  }
+""".formatted(p)));
+    utils.Err.strCmp("A.txtC.txt", Fs.readUtf8(p.resolve("a.txt"))+Fs.readUtf8(p.resolve("c.txt")));
+    utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
+  }
+  @Test void theWindowOfTheManagerAddsAProjectOnlyWhereItCanStay(@TempDir Path tmp) throws Exception{
+    var place= tmp.resolve("place");
+    Files.createDirectories(place.resolve("manager_gui"));
+    Files.createDirectories(place.resolve("old_app").resolve(".out"));
+    Files.createDirectories(place.resolve("full_app").resolve("mine"));
+    utils.Err.strCmp("""
+The fearless project
+Str:"[###]"
+already has the name taken.
+ok
+ok
+The folder
+Str:"[###]"
+already exists, and holds more than the file full_app.zip.
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
+Named:{ #(name: Str, path: Str): Proj -> Projs#(name, False, Infos.map("path", Infos.msg path)) }
+Told:{ #(sys: mut System, a: Act): Void -> sys.out.println(sys.try#(sys.iso.self, {t -> Block#.openIso s = t .return{a.run s}}).run{ .ok _ -> "ok"; .info e -> ErrText#e }) }
+Shown: Main{sys -> Block#
+  .let[List[Proj]] all= {Lists#(Named#("manager_gui", `Str:"%s"`), Named#("taken", `Str:"%s"`))}
+  .do{Told#(sys, {s -> NewProject#(all).run(s, "taken")})}
+  .do{Told#(sys, {s -> NewProject#(all).run(s, "fresh")})}
+  .do{Told#(sys, {s -> ImportApp#(s, `Str:"%s"`, "old_app", "old_app.zip", {})})}
+  .return{Told#(sys, {s -> ImportApp#(s, `Str:"%s"`, "full_app", "full_app.zip", {})})}
+  }
+""".formatted(place.resolve("manager_gui"), tmp.resolve("else"), place, place)));
+    try (var ps= Files.list(place)){ assertEquals(List.of("fresh", "full_app", "manager_gui", "old_app"), ps.map(q -> q.getFileName().toString()).sorted().toList()); }
+  }
+  @Test void theWindowOfTheManagerShowsTheLastCharactersOfALongLog(@TempDir Path tmp) throws InterruptedException{
+    utils.Err.strCmp("""
+100000 00E9 007A
+3 00E9 0062 007A
+""", managerGuiWith(tmp, "Shown", List.of(), """
+Shown: Main{sys -> Block#
+  .let[UStr] e= {"".u "E9"}
+  .let[UStr] long= {LogText.last((1 =~~= 150000).seqFlow.map{_ -> e}.join("".u).utf8 ++ ("z".u.utf8))}
+  .let[List[Str]] hex= {long.scalarHex.split " "}
+  .do{sys.out.println("" + (hex.size) + " " + (hex.get 0) + " " + (hex.get 99999))}
+  .let[UStr] short= {LogText.last((e + ("bz".u)).utf8)}
+  .return{sys.out.println("" + (short.size) + " " + (short.scalarHex))}
   }
 """));
   }
