@@ -3133,6 +3133,17 @@ Shown: Main{sys -> Block#
       z.write(zipOf("B.txt"));
     }
     Files.createDirectories(p.resolve("empty"));
+    var deep= zipOf("k.txt");
+    for (var i= 0; i < 65; i += 1){
+      var res= new ByteArrayOutputStream();
+      try (var z= new ZipOutputStream(res)){
+        z.putNextEntry(new ZipEntry("k.txt"));
+        z.putNextEntry(new ZipEntry("z.zip"));
+        z.write(deep);
+      }
+      deep = res.toByteArray();
+    }
+    Files.write(p.resolve("deep.zip"), deep);
     utils.Err.strCmp("""
 my_proj/.notes/con.txt -> my_proj/.notes/_con.txt
 my_proj/2024/con.txt -> my_proj/2024/pcon.txt
@@ -3149,11 +3160,12 @@ my_proj/Photo (1).JPG -> my_proj/photo_1.jpg
 my_proj/README -> my_proj/readme.txt
 my_proj/a -> my_proj/a.txt
 my_proj/bad.zip -> my_proj_fix/bad.zip
+my_proj/deep.zip//[###]//z.zip -> my_proj_fix/deep.zip//[###]//z.zip
 my_proj/empty -> my_proj_fix/empty
 my_proj/[###]n.x.txt -> my_proj/[###]n_.txt
 my_proj/tool -> my_proj/tool.bin
 left: 0
-""", managerGuiWith(tmp, "Shown", List.of(), """
+""", managerGuiWith(tmp, "Shown", List.of(messageProgram(fakeMessage(tmp, "  out.print(\"\\0Applied\\n\\0\");\n"))), """
 Shown: Main{sys -> Block#
   .let[Plan] plan= {Plans#(sys, `Str:"%s"`)}
   .do{sys.out.println(plan.moves.flow.map{m -> (plan.shown(m.from) + (" -> ".u) + (plan.shown(m.to))).getStr.replaceSimultaneous(Lists#("\\", "/"))}.join("" |))}
@@ -3163,6 +3175,22 @@ Shown: Main{sys -> Block#
 """.formatted(p, p)));
     UserError.root = p;
     utils.Err.strCmp("hi\n", coordinator(p).main(p, stLib));
+    utils.Err.strCmp("RefreshCache\n", Fs.readUtf8(tmp.resolve("log.txt")));
+  }
+  @Test void theWindowOfTheManagerShowsTheLastCharactersOfALongLog(@TempDir Path tmp) throws InterruptedException{
+    utils.Err.strCmp("""
+100000 00E9 007A
+3 00E9 0062 007A
+""", managerGuiWith(tmp, "Shown", List.of(), """
+Shown: Main{sys -> Block#
+  .let[UStr] e= {"".u "E9"}
+  .let[UStr] long= {LogText.last((1 =~~= 150000).seqFlow.map{_ -> e}.join("".u).utf8 ++ ("z".u.utf8))}
+  .let[List[Str]] hex= {long.scalarHex.split " "}
+  .do{sys.out.println("" + (hex.size) + " " + (hex.get 0) + " " + (hex.get 99999))}
+  .let[UStr] short= {LogText.last((e + ("bz".u)).utf8)}
+  .return{sys.out.println("" + (short.size) + " " + (short.scalarHex))}
+  }
+"""));
   }
   static String infoMsg(String text){ return "\""+text.replace("\\", "\\\\").replace("\"", "\\\"")+"\""; }
   @Test void theWindowOfTheManagerSelectsTheProjectClickedWhileTheAnswerOfTheClickBeforeIsOnItsWay(@TempDir Path tmp) throws Exception{
