@@ -25,11 +25,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.opentest4j.AssertionFailedError;
 
 import core.TName;
-import realSourceOracle.LongPath;
 import realSourceOracle.RealSourceOracleWithZip;
 import realSourceOracle.SourceOracleWithAutoload;
 import realSourceOracle.Since;
 import testHelperFs.FsDsl;
+import testHelperFs.LongPath;
 import tools.Fs;
 import tools.SourceOracle.Ref;
 import userMessages.Report;
@@ -1091,7 +1091,7 @@ We check this so that you[###]
     var made= root.resolve(folder).resolve(Fs.isWindows() ? "made" : name);
     Fs.writeUtf8(made.resolve(inside), "X");
     try{
-      if (Fs.isWindows()){ Fs.ofV(() -> LongPath.move(LongPath.of(made), LongPath.of(made.getParent(), name))); }
+      if (Fs.isWindows()){ LongPath.move(LongPath.of(made), LongPath.of(made.getParent(), name)); }
       utils.Err.strCmp(expected, FsDsl.dumpErr(root, assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root))));
     }
     finally{

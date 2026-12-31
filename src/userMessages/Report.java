@@ -147,11 +147,6 @@ so a file or a folder dated in the future would make the later edits look older 
 This usually comes from a computer whose clock is wrong, from a shared or network folder
 whose clock is ahead, or from unpacking an archive made in another time zone.
 """+(folder ? "Add and remove a file in the folder" : "Save the file again")+", or correct the clock of this computer.\n");}
-  public static UserError fixLeftNoEntry(Path folder){
-    return new UserError(folder+"\n"+"""
-This project folder holds no file after Fix.
-A project folder with no file can not be repaired.
-""");}
   public static UserError notUtf8(Ref kid, long line, int offset){
     return new UserError(showRel(kid)+"\nThis file is not valid UTF-8 text.\nThe first invalid byte sequence is on line "+line+", at byte offset "+offset+" (counting from zero).\n"+"""
 Fearless reads the source files of a project as UTF-8 text.
