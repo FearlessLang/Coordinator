@@ -74,6 +74,30 @@ Using it may even mean that different content is seen in different moments.
 We check this so that you[###]
 """, FsDsl.dumpErr(root, ex));
   }
+  @Test void errZipSizeAfterContent(@TempDir Path tmp){
+    var root= tmp.resolve("root").toAbsolutePath().normalize();
+    UserError.root = root;
+    var out= new ByteArrayOutputStream();
+    writeLocalEntry(out, "hello.fearless", "");
+    var zip= out.toByteArray();
+    zip[6] = 8;
+    Fs.ensureDir(root);
+    Fs.ofV(() -> Fs.write(root.resolve("hello.zip"), zip));
+    var ex= assertThrows(UserError.class, () -> new RealSourceOracleWithZip(root));
+    utils.Err.strCmp("""
+Root: [###]
+Path: "hello.zip"
+
+This zip file can not be read.
+It holds a file that is not compressed, and the size of that file is written after the content of that file.
+Fearless reads a zip file from the start to the end, so it can not know where the content of that file ends.
+On macOS, "Compress" in the Finder writes every empty file in this way.
+
+To make a good zip file on macOS, delete this zip file, open the program Terminal, and write:
+  cd path/of/my_folder
+  zip -r ../my_folder.zip *
+""", FsDsl.dumpErr(root, ex));
+  }
   private static byte[] rawDuplicateEntryZip(String name, String content1, String content2){
     var out= new ByteArrayOutputStream();
     writeLocalEntry(out, name, content1);
