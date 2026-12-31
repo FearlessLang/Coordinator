@@ -11,6 +11,7 @@ import core.T;
 import utils.Range;
 import utils.Streams;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String place){
@@ -42,6 +43,13 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
     sb.a(b.typeName(LiteralDeclarations.superLiteral(n))+"Instance.instance("+LiteralDeclarations.toJavaLiteral(n.simpleName())+")");
   }
   private void emitCall(Call c){
+    if (!c.isParallel().inner){ emitCall(c, List.of()); return; }
+    sb.a("_base.Fork.join(r -> ");
+    emitCall(c, c.work());
+    c.work().forEach(i -> { sb.a(",\n() -> "); emitE(c.es().get(i)); });
+    sb.a(")");
+  }
+  private void emitCall(Call c, List<Integer> forked){
     var cast= castedReceiverExpr(c.e());
     if (!cast.isEmpty()){ sb.a("("+cast); }
     emitE(c.e());
@@ -50,7 +58,8 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
     //What exactly counts as 'the line of the method call' in Java? we can have a method call spanning many lines!
     sb.a("(\n");
     for (int i : Range.of(c.es())){
-      emitE(c.es().get(i));
+      if (forked.contains(i)){ sb.a("r["+forked.indexOf(i)+"]"); }
+      else{ emitE(c.es().get(i)); }
       if (i != c.es().size()-1){ sb.a(",\n"); }
     }
     sb.a(")");//CHECK THIS: I think this is enough to make sure that there is never two fearless method calls on the same java line (possibly even overkill?)
