@@ -172,11 +172,18 @@ This zip file can not be read.
 It holds a file that is not compressed, and the size of that file is written after the content of that file.
 Fearless reads a zip file from the start to the end, so it can not know where the content of that file ends.
 On macOS, "Compress" in the Finder writes every empty file in this way.
+"""+goodZip);}
+  public static UserError zipFolderOfMacOs(Path diskZip, List<String> steps){
+    return new UserError(showZip(diskZip, steps)+"\n"+"""
+This zip file holds the folder "__MACOSX".
+On macOS, "Compress" in the Finder adds that folder when a file has data that only macOS uses.
+"""+goodZip);}
+  private static final String goodZip= """
 
 To make a good zip file on macOS, delete this zip file, open the program Terminal, and write:
   cd path/of/my_folder
   zip -r ../my_folder.zip *
-""");}
+""";
   public static UserError zipCentralDirectory(Path diskZip, List<String> steps){
     return directFail(showZip(diskZip, steps), """
 The list of entries at the end of this zip file does not match the entries of this zip file.

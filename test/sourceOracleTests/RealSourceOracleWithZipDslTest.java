@@ -98,6 +98,25 @@ To make a good zip file on macOS, delete this zip file, open the program Termina
   zip -r ../my_folder.zip *
 """, FsDsl.dumpErr(root, ex));
   }
+  @Test void errZipFolderOfMacOs(@TempDir Path tmp){ runErrIOE(tmp, """
+hello.zip/hello.fearless
+iii
+x
+jjj
+hello.zip/__MACOSX/_hello/._a.fear
+iii
+x
+""", """
+Root: [###]
+Path: "hello.zip"
+
+This zip file holds the folder "__MACOSX".
+On macOS, "Compress" in the Finder adds that folder when a file has data that only macOS uses.
+
+To make a good zip file on macOS, delete this zip file, open the program Terminal, and write:
+  cd path/of/my_folder
+  zip -r ../my_folder.zip *
+"""); }
   private static byte[] rawDuplicateEntryZip(String name, String content1, String content2){
     var out= new ByteArrayOutputStream();
     writeLocalEntry(out, name, content1);

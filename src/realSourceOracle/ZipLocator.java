@@ -55,6 +55,7 @@ public final class ZipLocator{
     return fetch(diskZip, steps, bytes -> reqHeaders(diskZip, steps, bytes, reqEntries(diskZip, steps, bytes, List.copyOf(readHere(diskZip, steps, bytes).keySet()))));
   }
   private static List<String> reqEntries(Path diskZip, List<String> steps, byte[] bytes, List<String> names){
+    if (names.stream().anyMatch(n -> n.startsWith("__MACOSX/"))){ throw Report.zipFolderOfMacOs(diskZip, steps); }
     if (!names.isEmpty()){ return names; }
     var head= bytes!=null ? bytes : Fs.of(() -> { try (var in= Fs.newInputStream(diskZip)){ return in.readNBytes(4); } });
     var empty= head.length>=4 && Arrays.equals(head, 0, 4, emptyZipSignature, 0, 4);
