@@ -2953,13 +2953,13 @@ use base.Block as Block;
 use base.Void as Void;
 P: { #(name: base.Str): base.FsPath -> base.FsPaths.fromStr(`%2$s`+name+`"`) }
 A: Main{sys -> Block#
-  .do{ sys.%1$s.move(P#"link", P#"new/moved") }
+  .do{ sys.%1$s.move(P#"link", P#"%3$s") }
   .return{ sys.try#(sys.iso.self, {t -> Block#
     .openIso u = t
     .return{ u.%1$s.move(P#"one", P#"two") }
     }).run{ .ok _ -> sys.out.println "replaced"; .info i -> sys.out.println "refused" } }
   }
-""".formatted(edit, "Str:\""+files+java.io.File.separator));
+""".formatted(edit, "Str:\""+files+java.io.File.separator, Path.of("new", "moved")));
     utils.Err.strCmp("refused\n", main(root, List.of()));
     var moved= files.resolve("new").resolve("moved");
     assertTrue(Fs.isLink(moved));
@@ -3289,7 +3289,7 @@ already exists, and holds more than the file full_app.zip.
 Named:{ #(name: Str, path: Str): Proj -> Projs#(name, False, Infos.map("path", Infos.msg path)) }
 Told:{ #(sys: mut System, a: Act): Void -> sys.out.println(sys.try#(sys.iso.self, {t -> Block#.openIso s = t .return{a.run s}}).run{ .ok _ -> "ok"; .info e -> ErrText#e }) }
 Shown: Main{sys -> Block#
-  .let[List[Proj]] all= {Lists#(Named#("manager_gui", `Str:"%1$s/manager_gui"`), Named#("taken", `Str:"%2$s"`), Projs#("runs", True, Infos.map("path", Infos.msg `Str:"%1$s/runs_app"`)))}
+  .let[List[Proj]] all= {Lists#(Named#("manager_gui", `Str:"%3$s"`), Named#("taken", `Str:"%2$s"`), Projs#("runs", True, Infos.map("path", Infos.msg `Str:"%4$s"`)))}
   .let[Str] place= {`Str:"%1$s"`}
   .do{Told#(sys, {s -> Block#(NewProject.run(s, all, "taken"), Void)})}
   .do{Told#(sys, {s -> Block#(NewProject.run(s, all, "fresh"), Void)})}
@@ -3298,7 +3298,7 @@ Shown: Main{sys -> Block#
   .do{Told#(sys, {s -> ImportApp#(s, all, PicturesOf.inside(place, "runs_app"), "runs", "runs_app.zip", {})})}
   .return{Told#(sys, {s -> ImportApp#(s, all, PicturesOf.inside(place, "full_app"), "full", "full_app.zip", {})})}
   }
-""".formatted(place, tmp.resolve("else"))));
+""".formatted(place, tmp.resolve("else"), place.resolve("manager_gui"), place.resolve("runs_app"))));
     try (var ps= Files.list(place)){ assertEquals(List.of("fresh", "full_app", "manager_gui", "old_app"), ps.map(q -> q.getFileName().toString()).sorted().toList()); }
   }
   @Test void theWindowOfTheManagerConnectsTheEclipseInAFolder(@TempDir Path tmp) throws Exception{
