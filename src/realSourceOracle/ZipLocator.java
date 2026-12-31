@@ -27,6 +27,7 @@ public final class ZipLocator{
     catch (UncheckedIOException e){
       var notUtf8= e.getCause() instanceof ZipException z && z.getCause() instanceof IllegalArgumentException;
       if (notUtf8){ throw Report.zipEntryNameNotUtf8(diskZip, steps); }
+      if ("only DEFLATED entries can have EXT descriptor".equals(e.getCause().getMessage())){ throw Report.zipSizeAfterContent(diskZip, steps); }
       if (e.getCause() instanceof ZipException || e.getCause() instanceof EOFException){ throw Report.zipCanNotBeRead(diskZip, steps, e.getCause().getMessage()); }
       throw e;
     }
