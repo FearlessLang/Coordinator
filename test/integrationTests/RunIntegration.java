@@ -5124,6 +5124,63 @@ imm Rec#(_) error line: 4 in file _p/_rank_app.fear
 [###]""", out);
     assertEquals(List.of(), out.lines().filter(l -> l.startsWith("\tat ")).limit(3).toList());
   }
+  @Test void aStackOverflowInTheFirstUseOfATypeLeavesTheTypeUsable(@TempDir Path tmp){
+    var root= tmp.resolve("root");
+    UserError.root = root;
+    FsDsl.materialize(root, """
+_p/_rank_app.fear
+iii
+use base.Main as Main;
+use base.Void as Void;
+use base.Str as Str;
+use base.Nat as Nat;
+use base.F as F;
+use base.Debug as Debug;
+use base.Block as Block;
+use base.CapTry as CapTry;
+use base.RunRecursion as RunRecursion;
+use base.Lists as Lists;
+use base.Sets as Sets;
+use base.Maps as Maps;
+use base.Cache as Cache;
+use base.CacheF as CacheF;
+use base.Try as Try;
+use base.Error as Error;
+Own: { .get: Nat -> 8 }
+Five: CacheF[Nat]{ 5 }
+Deep: { #(d: Nat, f: F[Nat]): Nat -> d == 0 ?{ .then -> f#; .else -> 0 + (this#(d - 1, f)) } }
+Small: { #(d: Nat, f: F[Nat]): Nat -> RunRecursion{ .stackSize -> 600_000 }#{ Deep#(d, f) } }
+Deepest: {
+  #(t: mut CapTry, low: Nat, high: Nat): Nat -> this.at(t, low, high, (low + high).getTruncDiv 2);
+  .at(t: mut CapTry, low: Nat, high: Nat, mid: Nat): Nat -> low == mid ?{ .then -> low; .else ->
+    t#{ Small#(mid, { 1 }) }.run{ .ok _ -> this#(t, mid, high); .info _ -> this#(t, low, mid) } } }
+FirstUse: {
+  #(t: mut CapTry, name: Str, f: F[Nat]): Void -> this.from(t, name, f, Deepest#(t, 0, 50_000) + 3);
+  .from(t: mut CapTry, name: Str, f: F[Nat], top: Nat): Void -> Block#
+    .do{ (0 =~~= 250).flow.for{ n -> t#{ Small#(top - (n * ((top + 600).getTruncDiv 1250)), f) }.run{ .ok _ -> Void; .info _ -> Void } } }
+    .do{ Debug#(name + " " + (f#)) }
+    .done }
+App: Main{s -> Block#
+  .let[mut CapTry] t= {s.try}
+  .do{ FirstUse#(t, "own", { Own.get }) }
+  .do{ FirstUse#(t, "list", { Lists#(3, 1, 2).flow.sort{::}.size }) }
+  .do{ FirstUse#(t, "set", { Sets#({::}, 1, 2).size }) }
+  .do{ FirstUse#(t, "map", { Maps#({::}, "k", 2).get "k" }) }
+  .do{ FirstUse#(t, "str", { "a b c".split(" ").size }) }
+  .do{ FirstUse#(t, "error", { Try#[Nat]{ Error.msg "boom" }.run{ .ok n -> n; .info _ -> 4 } }) }
+  .do{ FirstUse#(t, "cache", { Cache#Five }) }
+  .done}
+""");
+    utils.Err.strCmp("""
+own 8
+list 3
+set 2
+map 2
+str 3
+error 4
+cache 5
+""", main(root, List.of("-XX:MaxJavaStackTraceDepth=16")));
+  }
   @Test void aMainEndingWithAnErrorExitsWith1AndTheOtherMainsStillRun(@TempDir Path tmp) throws InterruptedException{
     var root= tmp.resolve("root");
     UserError.root = root;
