@@ -3309,6 +3309,36 @@ Shown: Main{sys -> Block#
 """.formatted(place, tmp.resolve("else"))));
     try (var ps= Files.list(place)){ assertEquals(List.of("fresh", "full_app", "manager_gui", "old_app"), ps.map(q -> q.getFileName().toString()).sorted().toList()); }
   }
+  @Test void theWindowOfTheManagerConnectsTheEclipseInAFolder(@TempDir Path tmp) throws Exception{
+    var root= tmp.resolve("r").resolve("caff\u00E8 = #1");
+    Files.createDirectories(root.resolve("fearless_projects").resolve("manager_gui"));
+    var eclipse= tmp.resolve("unzipped").resolve("eclipse");
+    Fs.writeUtf8(eclipse.resolve(".eclipseproduct"), "name=Eclipse Platform\n");
+    utils.Err.strCmp("""
+No Eclipse is in the folder
+Str:"[###]r"
+The folder of Eclipse holds the program eclipse and the folder plugins.
+Eclipse is connected:
+Str:"[###]eclipse"
+Start that Eclipse again, then choose Window, Perspective, Open Perspective, Other, Fearless.
+Eclipse is connected:
+Str:"[###]eclipse"
+Start that Eclipse again, then choose Window, Perspective, Open Perspective, Other, Fearless.
+""", managerGuiWith(tmp, "Shown", List.of(), """
+Told:{ #(sys: mut System, projs: List[Proj], picked: Str): Void -> sys.out.println(sys.try#(sys.iso.self, {t -> Block#.openIso s = t .return{ConnectEclipse.connect(s, projs, FsPaths.fromStr picked)}}).run{ .ok t -> t; .info e -> ErrText#e }) }
+Shown: Main{sys -> Block#
+  .let[Str] tmp= {`Str:"%1$s"`}
+  .let[FsPath] root= {Files#sys.dataRead.list(PicturesOf.inside(tmp, "r")).get 0}
+  .let[List[Proj]] all= {Lists#(Projs#("manager_gui", False, Infos.map("path", Infos.msg(PicturesOf.inside(root.str, "fearless_projects/manager_gui").str))))}
+  .do{Told#(sys, all, PicturesOf.inside(tmp, "r").str)}
+  .do{Told#(sys, all, PicturesOf.inside(tmp, "unzipped").str)}
+  .return{Told#(sys, all, PicturesOf.inside(tmp, "unzipped/eclipse").str)}
+  }
+""".formatted(tmp)));
+    var link= new java.util.Properties();
+    try (var in= Files.newInputStream(eclipse.resolve("dropins").resolve("fearless.link"))){ link.load(in); }
+    assertEquals(Map.of("path", root.resolve("eclipse_plugin").toString()), link);
+  }
   @Test void theWindowOfTheManagerKeepsADownloadOnlyIfItIsAZip(@TempDir Path tmp) throws Exception{
     Fs.writeUtf8(tmp.resolve("page"), "<html>kit_lib.zip</html>");
     Files.write(tmp.resolve("zip"), zipOf("a.fearless"));
