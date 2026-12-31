@@ -131,7 +131,7 @@ public final class Backend{
     var o= dec(m.sig().origin());
     return l.cs().stream().map(c -> dec(c.name()))
       .filter(d -> !d.name().equals(o.name()) && !LiteralDeclarations.has(o.cs(), d.name()))
-      .anyMatch(d -> d.ms().stream().anyMatch(mi -> mi.sig().origin().equals(d.name()) && mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())));
+      .anyMatch(d -> d.ms().stream().anyMatch(mi -> !mi.sig().origin().equals(o.name()) && mi.sig().rc() == m.sig().rc() && mi.sig().m().equals(m.sig().m())));
   }
   private TName heir(Literal l, M m){
     var o= m.sig().origin();
@@ -141,11 +141,8 @@ public final class Backend{
       .orElseThrow().name();
   }
   private Literal dec(TName n){ return LiteralDeclarations.from(n, local::get, tools.other()); }
-  String ifaceNameFor(Literal l, String place){
-    if (!l.infName() || l.onlyImmCapture().inner){ return decTypeName(l.name(), place); }
-    if (l.cs().isEmpty()){ return "Object"; }
-    return typeName(l.cs().getFirst().name());
-  }
+  boolean hasInterface(Literal l){ return !l.infName() || l.onlyImmCapture().inner || l.cs().isEmpty(); }
+  String ifaceNameFor(Literal l, String place){ return hasInterface(l) ? decTypeName(l.name(), place) : typeName(l.cs().getFirst().name()); }
   String encodeTrailingPrimes(String s){
     var k= 0;
     while (k<s.length() && s.charAt(s.length() - 1 - k)=='\''){ k += 1; }

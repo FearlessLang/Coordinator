@@ -77,7 +77,7 @@ record ProduceBody(BytecodeLineFix sb, Backend b, String thisName, M m, String p
       sb.a(b.decTypeName(lit.name(), place)).a(".instance");
       return;
     }
-    if (!lit.infName() || lit.onlyImmCapture().inner){ b.generateInterface(lit, true, place); }
+    if (b.hasInterface(lit)){ b.generateInterface(lit, true, place); }
     sb.a("new ").a(b.ifaceNameFor(lit, place)).a("(){");
     if (b.isRepr(lit)){
       sb.a("""
