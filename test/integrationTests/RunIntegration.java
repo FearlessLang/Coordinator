@@ -581,7 +581,7 @@ Waiter: Main{sys -> Block#
     utils.Err.strCmp("", out);
   }
   @Test void drawingIsTheDrawingLineOfThisMachine(@TempDir Path tmp) throws InterruptedException{
-    var line= Coordinator.runMains(List.of("--enable-native-access=ALL-UNNAMED"), coordinator(tmp).sharedClasspath(), "_base.Vk", _ -> {}).strip();
+    var line= main(unitTestsProject(tmp, "Line: base.Main{ sys -> sys.out.printlnU(sys.gui.drawing) }\n"), List.of()).strip();
     utils.Err.strCmp(line.startsWith("CPU: ") ? "CPU: [###]." : "Vulkan on \"[###]\" ([###], Vulkan [###]).", line);
   }
   @Test void testDocs(){
