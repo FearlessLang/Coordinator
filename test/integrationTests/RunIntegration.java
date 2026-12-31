@@ -2583,14 +2583,6 @@ How to fix
     assertFalse(Fs.exists(left));
   }
   @Test void waitingForALockIsNeverReportedAsADeadlock(@TempDir Path tmp){
-    if (Fs.isMac()){ fail("""
-On macOS this scenario was never run. Delete this fail and run the test: it must pass.
-Four processes GivesUp try Diary again and again, for 50 ms each time: one thread of each of them always waits, with fcntl(F_SETLKW), for the seat of Diary, that the process of Holder has.
-At the same time Holder and these processes take and release the turn and the locks of Music.
-When ProcessLocks.java waits with F_SETLKW for one of these other locks, the system sees a circle between two processes and refuses the wait with EDEADLK.
-There is no deadlock: who has the turn is about to release it.
-On linux this test then fails with "The locks of the data projects and of the processes cannot be used: IOException.".
-"""); }
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.InfoMain as InfoMain;
