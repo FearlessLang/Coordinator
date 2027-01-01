@@ -510,8 +510,11 @@ failing info: the failing info main throws
 first of two: the failing main throws
 spin now: False
 spin and failing: False
+whole: True
 spin terminated: "stopped"
+whole: True
 spin again: Opt["stopped"]
+whole: True
 failing: the failing main throws
 starter ends
 """, main(freshIntegrationRoot("testProcessAttenuation"), List.of("-DfearlessAttenuators=base.NoManager")));
@@ -543,13 +546,13 @@ Writer: InfoMain{sys, arg -> Block#
   }
 Stopper: Main{sys -> Block#
   .var[Nat] i = {0}
-  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(sys.sync.terminate(sys.sync.start(Writer, Infos.msg "a", {}), Infos.msg ""), (c.get) >= 20 ? {.then -> Break#; .else -> Continue#}))})
+  .loop(i, {c -> Block#(c.set((c.get) + 1), Block#(sys.sync.terminate(sys.sync.start(Writer, Infos.msg "a", {}), Infos.msg "", base.Duration.milliSeconds 0), (c.get) >= 20 ? {.then -> Break#; .else -> Continue#}))})
   .return{ sys.out.println "terminated" }
   }
 """);
     utils.Err.strCmp("terminated\n", main(root, List.of()).replace("x", ""));
   }
-  @Test void aProcessEndsWithTheProcessThatStartedIt(@TempDir Path tmp){
+  @Test void aProcessWaitsForTheOneThatItStartedAndAStopEndsBoth(@TempDir Path tmp){
     var root= unitTestsProject(tmp, """
 use base.Main as Main;
 use base.InfoMain as InfoMain;
@@ -570,10 +573,12 @@ Leaver: InfoMain{sys, arg -> Block#
   }
 Waiter: Main{sys -> Block#
   .let w= {sys.sync.start(Leaver, Infos.msg "a", {})}
-  .return{ sys.sync.locked(Lists#(w), {}, {}, {_ -> sys.out.println "all ended"}) }
+  .do{ sys.out.println("ended: "+(sys.sync.lockedUpTo(base.Duration.milliSeconds 3000, Lists#(w), {}, {}, {_ -> Void}).isSome.str)) }
+  .do{ sys.out.println("whole: "+(sys.sync.terminate(w, Infos.msg "b", base.Duration.milliSeconds 0).str)) }
+  .return{ sys.sync.locked(Lists#(w), {}, {}, {is -> sys.out.println(is.get(0).getMsg)}) }
   }
 """);
-    utils.Err.strCmp("all ended\n", main(root, List.of()).replace("x", ""));
+    utils.Err.strCmp("ended: False\nwhole: True\na\n", main(root, List.of()).replace("x", ""));
   }
   @Test void baseGeneratedExamples(@TempDir Path tmp) throws InterruptedException{
     var out= Coordinator.runMains(Coordinator.runData(tmp, ResolveResource.stLibPath), List.of(ResolveResource.coordinatorJars, baseCache), "_base.Main", _ -> {});
@@ -1174,7 +1179,7 @@ use base.HeightNat as HeightNat;
 Child: InfoMain{ sys, arg -> Block#(sys.gui.run{f -> f.title "child" .virtualPixelSpace(WidthNat#400, HeightNat#200).content.pane{::}}, arg) }
 Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg "result", {})), {}, {}, {is -> sys.out.println("GuiProbe " + (is.get 0 .getMsg))}) }
 """);
-    assertEquals(List.of("false", "result"), probe(tmp, root, "ends"));
+    assertEquals(List.of("true", "result"), probe(tmp, root, "ends"));
   }
   @Test void aStillLabelAndButtonAllocateNothingPerFrame(@TempDir Path tmp) throws IOException{
     stillFrameAllocates(tmp, "testGuiStill", "io.github.humbleui.skija.Matrix33 1\n");
@@ -2600,10 +2605,12 @@ GivesUp: InfoMain{ sys, arg -> Block#
   }
 Book: { #(s: mut base.System, w: base.RunningMain): Void -> s.sync.book(w).match{.ended _ -> Void; .booked -> Void; .notBooked -> Void} }
 Start: { #(s: mut base.System): base.RunningMain -> s.sync.start(GivesUp, Infos.msg "", {}) }
+Stop: { #(s: mut base.System, w: base.RunningMain): Void -> s.sync.terminate(w, Infos.msg "", Duration.milliSeconds 0).assertEq(base.True) }
 Holder: Main{ sys -> sys.sync.locked({}, Lists#[base.DataEdit](Diary), {Block#
   .let ws= {Lists#(Start#sys, Start#sys, Start#sys, Start#sys)}
   .var[Nat] i= {0}
   .loop{i.get == 1500 ? {.then -> base.Break#; .else -> Block#(Book#(sys, ws.get(i.get.aluRem 4)), i.set(i.get + 1), base.Continue#)}}
+  .do{Block#(Stop#(sys, ws.get 0), Stop#(sys, ws.get 1), Stop#(sys, ws.get 2), Stop#(sys, ws.get 3))}
   .return{sys.out.println "no deadlock"}
   }) }
 """);
