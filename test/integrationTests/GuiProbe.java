@@ -50,6 +50,7 @@ public final class GuiProbe{
       var frame= frame();
       if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("tabs")){ tabs(frame); }
+      else if (mode.equals("details")){ details(frame); }
       else if (mode.equals("scrolled")){ scrolled(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("ends")){ ends(); }
       else if (mode.equals("compiles")){ compiles(frame, Path.of(System.getProperty("probe.tmp"))); }
@@ -110,9 +111,9 @@ public final class GuiProbe{
     catch (Throwable t){ throw new Error(t); }
   }
   static void tiles(Object frame, Path tmp) throws Exception{
-    click(frame, "a: idle");
+    click(frame, "a");
     while (!Files.readString(tmp.resolve("log.txt")).contains("Packages Name(a)\n")){ Thread.sleep(20); }
-    click(frame, "b: idle");
+    click(frame, "b");
     Files.createFile(tmp.resolve("go"));
     drained(frame);
   }
@@ -134,7 +135,7 @@ public final class GuiProbe{
     }
   }
   static void half(Object frame, Path tmp) throws Exception{
-    click(frame, "a: code");
+    click(frame, "a");
     var at= new Point[1];
     while (at[0] == null){
       click(frame, "Project");
@@ -156,7 +157,7 @@ public final class GuiProbe{
     while (!seen[0]){
       Thread.sleep(20);
       EventQueue.invokeAndWait(() -> {
-        try{ seen[0] = button(get(frame, "top"), "a: code, busy").isPresent() && button(get(frame, "top"), "Terminate").isPresent(); }
+        try{ seen[0] = button(get(frame, "top"), "code, busy").isPresent() && button(get(frame, "top"), "Terminate").isPresent(); }
         catch (ReflectiveOperationException e){ throw new Error(e); }
       });
     }
@@ -168,7 +169,7 @@ public final class GuiProbe{
     drained(frame);
   }
   static void cut(Object frame, Path tmp) throws Exception{
-    click(frame, "a: code");
+    click(frame, "a");
     outputWhen(frame, a -> !(boolean) get(frame, "layoutDirty") && ((StringBuilder) get(a, "buf")).toString().endsWith("line 15000\n"));
     view(frame, 95);
     Files.createFile(tmp.resolve("go"));
@@ -207,7 +208,7 @@ public final class GuiProbe{
     });
   }
   static void compiles(Object frame, Path tmp) throws Exception{
-    click(frame, "a: code, busy");
+    click(frame, "a");
     click(frame, "a: code, busy, compiling");
     System.out.println("GuiProbe compiling");
     Files.createFile(tmp.resolve("go"));
@@ -215,7 +216,7 @@ public final class GuiProbe{
     System.out.println("GuiProbe ended");
   }
   static void scrolled(Object frame, Path tmp) throws Exception{
-    click(frame, "a: code");
+    click(frame, "a");
     outputWhen(frame, a -> {
       var ready= !(boolean) get(frame, "layoutDirty") && ((StringBuilder) get(a, "buf")).toString().endsWith("line 100\n");
       if (ready){ method(a, "scrollTo", int.class, int.class).invoke(a, 0, 0); }
@@ -398,31 +399,61 @@ public final class GuiProbe{
     Runtime.getRuntime().addShutdownHook(new Thread(() -> System.out.println("GuiProbe "+Thread.getAllStackTraces().keySet().stream().anyMatch(t -> t.getName().equals("main")))));
   }
   static void tabs(Object frame) throws Exception{
-    click(frame, "weather: code");
-    for (var tab : List.of("Output", "Attenuators", "Project")){
+    click(frame, "weather");
+    for (var tab : List.of("Output", "Attenuators", "Project", "no name")){
       click(frame, tab);
-      drained(frame);
-      while ((boolean) get(frame, "layoutDirty")){ Thread.sleep(20); }
+      still(frame);
       EventQueue.invokeAndWait(() -> {
-        try{ System.out.println("GuiProbe "+tab+": "+outOfReach(get(frame, "top"), new Point(), get(frame, "top"))); }
+        try{ System.out.println("GuiProbe "+tab+": "+outOfReach(get(frame, "top"))); }
         catch (ReflectiveOperationException e){ throw new Error(e); }
       });
     }
   }
-  static List<String> outOfReach(Object w, Point scrolls, Object top) throws ReflectiveOperationException{
+  static void still(Object frame) throws Exception{
+    drained(frame);
+    for (int i= 0; i < 20; i += 1){
+      Thread.sleep(20);
+      if ((boolean) get(frame, "layoutDirty")){ i = 0; }
+    }
+  }
+  static void details(Object frame) throws Exception{
+    for (int i= 0; i < 2; i += 1){
+      click(frame, "a");
+      click(frame, "Output");
+      still(frame);
+      var at= new Point[1];
+      onEdt(frame, () -> at[0] = place(frame, "a", 200));
+      for (var e : List.of("mousePressed", "mouseReleased")){ sendOnEdt(frame, e, e.equals("mousePressed") ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED, InputEvent.BUTTON1_DOWN_MASK, at[0].x, at[0].y); }
+      var gone= new boolean[1];
+      while (!gone[0]){
+        still(frame);
+        onEdt(frame, () -> gone[0] = button(get(frame, "top"), "Output").isEmpty());
+      }
+      System.out.println("GuiProbe closed");
+    }
+  }
+  static List<String> outOfReach(Object w) throws ReflectiveOperationException{
     var res= new ArrayList<String>();
-    var inside= new Point(scrolls.x + (int) method(w, "maxScrollX").invoke(w), scrolls.y + (int) method(w, "maxScrollY").invoke(w));
     for (var k : (List<?>) method(w, "children").invoke(w)){
       var hidden= method(w, "hides", Class.forName("_base.AWidget", true, w.getClass().getClassLoader()));
-      if (!(boolean) hidden.invoke(w, k)){ res.addAll(outOfReach(k, inside, top)); }
+      if (!(boolean) hidden.invoke(w, k)){ res.addAll(outOfReach(k)); }
     }
     var button= w.getClass().getName().equals("_base._Button");
-    if (!button && !isEdit(w.getClass())){ return res; }
-    var surface= (JComponent) get(top, "component");
-    var c= (JComponent) get(w, "component");
-    var end= SwingUtilities.convertPoint(c, c.getWidth(), c.getHeight(), surface);
-    if (end.x > surface.getWidth() + scrolls.x || end.y > surface.getHeight() + scrolls.y){ res.add(button ? (String) get(w, "text") : "the text area"); }
+    if ((button || isEdit(w.getClass())) && !inReach(w)){ res.add(button ? (String) get(w, "text") : "the text area"); }
     return res;
+  }
+  static boolean inReach(Object w) throws ReflectiveOperationException{
+    var c= (JComponent) get(w, "component");
+    var r= new Rectangle(c.getWidth(), c.getHeight());
+    for (var p= method(w, "parent").invoke(w); p != null; p = method(p, "parent").invoke(p)){
+      var in= (JComponent) get(p, "component");
+      r.translate(c.getX() + (int) get(p, "scrollX"), c.getY() + (int) get(p, "scrollY"));
+      var all= new Rectangle(in.getWidth() + (int) method(p, "maxScrollX").invoke(p), in.getHeight() + (int) method(p, "maxScrollY").invoke(p));
+      if (!all.contains(r) || r.width > in.getWidth() || r.height > in.getHeight()){ return false; }
+      r.setLocation(Math.min(r.x, in.getWidth() - r.width), Math.min(r.y, in.getHeight() - r.height));
+      c = in;
+    }
+    return true;
   }
   static void click(Object frame, String text) throws Exception{
     var clicked= new boolean[1];

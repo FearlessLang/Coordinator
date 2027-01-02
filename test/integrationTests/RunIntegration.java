@@ -3552,6 +3552,22 @@ Shown: Main{sys -> Block#
     var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> l.startsWith("Packages ")).map(l -> l+"\n").collect(Collectors.joining());
     utils.Err.strCmp("Packages Name(a)\nPackages Name(b)\n", asked);
   }
+  @Test void aClickBesideTheProjectsClosesTheDetails(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    Map.of(
+      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
+      "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
+""");
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=details"), "Nothing:{}\n");
+    assertEquals(List.of("GuiProbe closed", "GuiProbe closed"), out.lines().filter(l -> l.startsWith("GuiProbe ")).toList());
+  }
   @Test void theWindowOfTheManagerShowsThatAProjectIsCompilingUntilTheCompileEnds(@TempDir Path tmp) throws Exception{
     var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
     Map.of(
@@ -3649,9 +3665,11 @@ Shown: Main{sys -> Block#
     var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
     var longName= "a".repeat(175);
     var other= infoMsg("Str:\""+tmp.resolve(longName)+"\"");
+    var noName= infoMsg("Str:\""+tmp.resolve("n".repeat(60))+"\"");
+    var attenuators= IntStream.rangeClosed(1, 25).mapToObj(i -> "\"weather.Attenuator"+i+"\"").collect(Collectors.joining(","));
     var mains= IntStream.rangeClosed(1, 25).mapToObj(i -> "\"weather.Exercise"+i+"\":null").collect(Collectors.joining(","));
     Map.of(
-      "metadata", "["+Stream.of(weather, other).map(p -> "{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
+      "metadata", "["+Stream.of(weather, other, noName).map(p -> "{\"attenuators\":{\"weather.Exercise1\":["+attenuators+"]},\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
       "names", "{\"available\":{\""+longName+"\":"+other+",\"weather\":"+weather+"},\"busy\":null}",
       "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":{"+mains+"},\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
@@ -3662,7 +3680,7 @@ Shown: Main{sys -> Block#
   out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
 """);
     var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=tabs"), "Nothing:{}\n");
-    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe Project: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
+    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe Project: []\nGuiProbe no name: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
