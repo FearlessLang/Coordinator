@@ -3539,6 +3539,7 @@ Shown: Main{sys -> Block#
       "metadata", "["+Stream.of(a, b).map(p -> "{\"attenuators\":null,\"kind\":\"idle\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
       "names", "{\"available\":{\"a\":"+a+",\"b\":"+b+"},\"busy\":null}",
       "packages", "{\"state\":\"notCompiled\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
@@ -3558,6 +3559,7 @@ Shown: Main{sys -> Block#
       "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
       "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
       "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
@@ -3575,6 +3577,7 @@ Shown: Main{sys -> Block#
       "names", "{\"available\":null,\"busy\":{\"a\":"+a+"}}",
       "names_go", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
       "packages", "{\"state\":\"changed\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
@@ -3598,6 +3601,7 @@ Shown: Main{sys -> Block#
       "metadata", "["+Stream.of(a, b).map(p -> "{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
       "names", "{\"available\":{\"a\":"+a+",\"b\":"+b+"},\"busy\":null}",
       "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
@@ -3621,6 +3625,7 @@ Shown: Main{sys -> Block#
       "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
       "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
       "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
@@ -3642,24 +3647,43 @@ Shown: Main{sys -> Block#
     assertEquals(seen.get(0).replaceFirst("below \\d+", ""), seen.get(1).replaceFirst("below \\d+", ""));
     assertEquals("start removed: true", seen.get(2));
   }
-  @Test void aClickThatIsHalfDoneWhenTheWindowOfTheManagerBecomesActiveAndShowsAChangeStillAsksItsAction(@TempDir Path tmp) throws Exception{
+  @Test void aClickThatIsHalfDoneWhenTheWindowOfTheManagerBecomesActiveAndShowsAChangeStillDoesItsAction(@TempDir Path tmp) throws Exception{
     var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
     Map.of(
       "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
       "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
       "names_go", "{\"available\":null,\"busy\":{\"a\":"+a+"}}",
       "packages", "{\"state\":\"changed\",\"upToDate\":null,\"outOfDate\":null}",
-      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}",
-      "refreshcache", ""
+      "refreshcache", "",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
   var tmp= Path.of(args[0]).getParent();
   out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow")){ out.print("hello\\n"); }
   if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
   out.print(Files.readString(tmp.resolve(verb.toLowerCase()+(verb.equals("Names") && Files.exists(tmp.resolve("go")) ? "_go" : "")+".txt")));
 """);
-    managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=half"), "Nothing:{}\n");
-    assertEquals(1, Fs.readUtf8(tmp.resolve("log.txt")).lines().filter("RefreshCache"::equals).count());
+    var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=half"), "Nothing:{}\n");
+    assertEquals(List.of("GuiProbe cleared"), out.lines().filter(l -> l.startsWith("GuiProbe ")).toList());
+  }
+  @Test void theCardOfAProjectChangesTheKindDeletesTheCacheAndForgets(@TempDir Path tmp) throws Exception{
+    var a= infoMsg("Str:\""+tmp.resolve("a")+"\"");
+    Map.of(
+      "metadata", "[{\"attenuators\":null,\"kind\":\"code\",\"mounts\":null,\"path\":"+a+"}]",
+      "names", "{\"available\":{\"a\":"+a+"},\"busy\":null}",
+      "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "", "kind", "", "deletecache", "", "forget", "",
+      "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":null,\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
+      ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
+    var launcher= fakeMessage(tmp, """
+  out.print("\\0Applied\\n\\0");
+  if (verb.equals("Follow") || verb.equals("Changes")){ System.in.read(); }
+  out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
+""");
+    managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-Dprobe.tmp="+tmp, "-javaagent:"+probeJar(tmp)+"=card"), "Nothing:{}\n");
+    var asked= Fs.readUtf8(tmp.resolve("log.txt")).lines().filter(l -> Stream.of("Kind", "DeleteCache", "Forget").anyMatch(l::startsWith)).toList();
+    assertEquals(List.of("Kind Name(a) data", "DeleteCache Name(a)", "Forget Name(a)"), asked);
   }
   @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
     var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
@@ -3672,6 +3696,7 @@ Shown: Main{sys -> Block#
       "metadata", "["+Stream.of(weather, other, noName).map(p -> "{\"attenuators\":{\"weather.Exercise1\":["+attenuators+"]},\"kind\":\"code\",\"mounts\":null,\"path\":"+p+"}").collect(Collectors.joining(","))+"]",
       "names", "{\"available\":{\""+longName+"\":"+other+",\"weather\":"+weather+"},\"busy\":null}",
       "packages", "{\"state\":\"upToDate\",\"upToDate\":null,\"outOfDate\":null}",
+      "refreshcache", "",
       "packageinfo", "{\"manifest\":"+infoMsg("{\"mains\":{"+mains+"},\"attenuators\":null,\"dataRead\":null,\"dataEdit\":null}")+"}"
       ).forEach((verb, info) -> Fs.writeUtf8(tmp.resolve(verb+".txt"), info));
     var launcher= fakeMessage(tmp, """
@@ -3680,7 +3705,7 @@ Shown: Main{sys -> Block#
   out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
 """);
     var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=tabs"), "Nothing:{}\n");
-    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe Project: []\nGuiProbe no name: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
+    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe no name: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");
