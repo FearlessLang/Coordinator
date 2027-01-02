@@ -3687,7 +3687,7 @@ Shown: Main{sys -> Block#
   }
   @Test void eachButtonAndTextAreaOfTheManagerIsInReachForALongPathAndManyMains(@TempDir Path tmp) throws Exception{
     var weather= infoMsg("Str:\""+tmp.resolve("university", "second_year", "programming_languages", "assignments", "of_the_first_semester", "weather")+"\"");
-    var longName= "a".repeat(175);
+    var longName= "m".repeat(175);
     var other= infoMsg("Str:\""+tmp.resolve(longName)+"\"");
     var noName= infoMsg("Str:\""+tmp.resolve("n".repeat(60))+"\"");
     var attenuators= IntStream.rangeClosed(1, 25).mapToObj(i -> "\"weather.Attenuator"+i+"\"").collect(Collectors.joining(","));
@@ -3705,7 +3705,9 @@ Shown: Main{sys -> Block#
   out.print(Files.readString(Path.of(args[0]).resolveSibling(verb.toLowerCase()+".txt")));
 """);
     var out= managerGuiWith(tmp, "ManagerGui", List.of(messageProgram(launcher), "-javaagent:"+probeJar(tmp)+"=tabs"), "Nothing:{}\n");
-    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe no name: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
+    utils.Err.strCmp("GuiProbe Output: []\nGuiProbe Attenuators: []\nGuiProbe no name: []\nGuiProbe mm: []\n", out.lines().filter(l -> l.startsWith("GuiProbe ")).map(l -> l+"\n").collect(Collectors.joining()));
+    var slidingIn= "a Border of 610x590 at (0, 0) does not fit in its parent";
+    assertEquals(List.of(), out.lines().filter(l -> l.contains("clipped") && !l.contains(slidingIn)).toList());
   }
   static Path claimsProject(Path tmp, String code) throws IOException{
     var root= tmp.resolve("root");

@@ -179,7 +179,7 @@ public final class GuiProbe{
       still(frame);
       click(frame, "code  \u25BE");
       choose(frame, 0, item);
-      if (item.equals("Forget")){ choose(frame, 1, "Yes, forget a"); }
+      if (item.equals("Forget")){ choose(frame, 1, "Yes, forget it"); }
       drained(frame);
     }
     var asked= Files.readString(tmp.resolve("log.txt")).lines().filter("RefreshCache"::equals).count();
@@ -439,14 +439,22 @@ public final class GuiProbe{
   }
   static void tabs(Object frame) throws Exception{
     click(frame, "weather");
-    for (var tab : List.of("Output", "Attenuators", "no name")){
-      click(frame, tab);
+    for (var tab : List.of("Output", "Attenuators", "no name", "mm")){
+      click(frame, tab.equals("mm") ? cutName(get(frame, "top"), tab).orElseThrow() : tab);
       still(frame);
       EventQueue.invokeAndWait(() -> {
         try{ System.out.println("GuiProbe "+tab+": "+outOfReach(get(frame, "top"))); }
         catch (ReflectiveOperationException e){ throw new Error(e); }
       });
     }
+  }
+  static Optional<String> cutName(Object w, String start) throws ReflectiveOperationException{
+    if (w.getClass().getName().equals("_base._Label") && get(w, "text") instanceof String s && s.startsWith(start)){ return Optional.of(s); }
+    for (var k : (List<?>) method(w, "children").invoke(w)){
+      var res= cutName(k, start);
+      if (res.isPresent()){ return res; }
+    }
+    return Optional.empty();
   }
   static void still(Object frame) throws Exception{
     drained(frame);
