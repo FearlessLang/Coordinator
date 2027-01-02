@@ -3,8 +3,10 @@ package integrationTests;
 import java.awt.EventQueue;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -29,6 +31,8 @@ import java.util.stream.LongStream;
 
 import javax.management.ObjectName;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
 import javax.swing.SwingUtilities;
 
 public final class GuiProbe{
@@ -42,6 +46,7 @@ public final class GuiProbe{
   static void run(String mode){
     CompletableFuture.delayedExecutor(5, TimeUnit.MINUTES).execute(() -> Runtime.getRuntime().halt(3));
     try{
+      if (mode.equals("picks")){ picks(Path.of(System.getProperty("probe.tmp"))); return; }
       var frame= frame();
       if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("tabs")){ tabs(frame); }
@@ -60,6 +65,13 @@ public final class GuiProbe{
       else if (mode.equals("kept")){ kept(frame); }
       else if (mode.equals("half")){ half(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("cut")){ cut(frame, Path.of(System.getProperty("probe.tmp"))); }
+      else if (mode.equals("typed")){ key(frame, KeyEvent.VK_X, 'x', 0); texts(frame); }
+      else if (mode.equals("selected")){ selected(frame); }
+      else if (mode.equals("dropped")){ dropped(frame); }
+      else if (mode.equals("boxes")){ boxes(frame); }
+      else if (mode.equals("returned")){ returned(frame); }
+      else if (mode.equals("menu")){ menu(frame); }
+      else if (mode.equals("edits")){ editKeys(frame); }
       else{
         Thread.sleep(1000);
         EventQueue.invokeAndWait(() -> measure(mode, frame));
@@ -448,6 +460,136 @@ public final class GuiProbe{
     }
     return Optional.empty();
   }
+  interface OnEdt{ void run() throws ReflectiveOperationException; }
+  static void onEdt(Object frame, OnEdt task) throws Exception{
+    drained(frame);
+    var done= new boolean[1];
+    while (!done[0]){
+      Thread.sleep(20);
+      EventQueue.invokeAndWait(() -> {
+        try{
+          if ((boolean) get(frame, "layoutDirty")){ return; }
+          method(frame, "render").invoke(frame);
+          task.run();
+          done[0] = true;
+        }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+    }
+    drained(frame);
+  }
+  static void key(Object frame, int code, char typed, int modifiers) throws Exception{
+    onEdt(frame, () -> {
+      var keys= get(frame, "textKeys");
+      var surface= (JComponent) get(frame, "surface");
+      method(keys, "keyPressed", KeyEvent.class).invoke(keys, new KeyEvent(surface, KeyEvent.KEY_PRESSED, 0, modifiers, code, typed));
+      method(keys, "keyTyped", KeyEvent.class).invoke(keys, new KeyEvent(surface, KeyEvent.KEY_TYPED, 0, modifiers, KeyEvent.VK_UNDEFINED, typed));
+      method(keys, "keyReleased", KeyEvent.class).invoke(keys, new KeyEvent(surface, KeyEvent.KEY_RELEASED, 0, modifiers, code, typed));
+    });
+  }
+  static ArrayList<Object> texts(Object frame) throws Exception{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    onEdt(frame, () -> { for (var a : areas){ System.out.println("GuiProbe ["+get(a, "buf")+"]"); } });
+    return areas;
+  }
+  static void selected(Object frame) throws Exception{
+    var areas= new ArrayList<Object>();
+    edits(get(frame, "top"), areas);
+    var a= areas.getFirst();
+    onEdt(frame, () -> System.out.println("GuiProbe anchor "+get(a, "anchor")+", caret "+get(a, "caret")+", scrolled by "+get(a, "scrollY")));
+  }
+  static String color(Object frame, int x, int y) throws ReflectiveOperationException{
+    var stage= get(frame, "stage");
+    double scale= (double) method(stage, "scale").invoke(stage);
+    var offset= (Point) method(stage, "offset", double.class).invoke(stage, scale);
+    var image= (BufferedImage) get(frame, "bimg");
+    double pixels= image.getWidth()/(double) ((JComponent) get(frame, "surface")).getWidth();
+    return Integer.toHexString(image.getRGB((int) ((offset.x + x*scale)*pixels), (int) ((offset.y + y*scale)*pixels)));
+  }
+  static void drag(Object frame, int fromX, int fromY, int toX, int toY) throws Exception{
+    int steps= 20;
+    EventQueue.invokeAndWait(() -> {
+      try{
+        for (int i= 1; i <= steps; i += 1){ send(frame, "mouseDragged", MouseEvent.MOUSE_DRAGGED, InputEvent.BUTTON1_DOWN_MASK, fromX + (toX - fromX) * i / steps, fromY + (toY - fromY) * i / steps); }
+      }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
+    drained(frame);
+  }
+  static void dropped(Object frame) throws Exception{
+    sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, 10, 10);
+    drag(frame, 10, 10, 150, 50);
+    onEdt(frame, () -> System.out.println("GuiProbe item "+color(frame, 20, 15)+", copy "+color(frame, 170, 55)+", target "+color(frame, 230, 115)));
+    drag(frame, 150, 50, 215, 110);
+    onEdt(frame, () -> System.out.println("GuiProbe item "+color(frame, 20, 15)+", copy "+color(frame, 262, 115)+", target "+color(frame, 230, 115)));
+    sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, 215, 110);
+    onEdt(frame, () -> System.out.println("GuiProbe item "+color(frame, 20, 15)+", copy "+color(frame, 262, 115)+", target "+color(frame, 230, 115)));
+  }
+  static void returned(Object frame) throws Exception{
+    click(frame, "again");
+    key(frame, KeyEvent.VK_X, 'x', 0);
+    texts(frame);
+    click(frame, "out");
+    key(frame, KeyEvent.VK_Y, 'y', 0);
+    click(frame, "back");
+    key(frame, KeyEvent.VK_Z, 'z', 0);
+    texts(frame);
+  }
+  static void boxes(Object frame) throws Exception{
+    for (var d : List.of(new Rectangle(10, 10, 90, 30), new Rectangle(150, 10, 140, 15))){
+      sendOnEdt(frame, "mousePressed", MouseEvent.MOUSE_PRESSED, InputEvent.BUTTON1_DOWN_MASK, d.x, d.y);
+      drag(frame, d.x, d.y, d.width, d.height);
+      sendOnEdt(frame, "mouseReleased", MouseEvent.MOUSE_RELEASED, 0, d.width, d.height);
+      onEdt(frame, () -> {
+        var children= (List<?>) method(get(frame, "top"), "children").invoke(get(frame, "top"));
+        var last= (JComponent) get(children.getLast(), "component");
+        System.out.println("GuiProbe at "+last.getX()+" "+last.getY()+", overlap "+color(frame, 120, 40));
+      });
+    }
+  }
+  static Object menuOf(Object frame) throws ReflectiveOperationException{ return ((List<?>) get(get(frame, "menus"), "open")).getFirst(); }
+  static void menu(Object frame) throws Exception{
+    click(frame, "open");
+    onEdt(frame, () -> {
+      var open= menuOf(frame);
+      var box= (Rectangle) method(open, "box").invoke(open);
+      int top= box.y + ((int[]) method(open, "tops").invoke(open))[1];
+      method(get(frame, "menus"), "moved", Point.class).invoke(get(frame, "menus"), new Point(box.x + 20, top + 5));
+      method(frame, "render").invoke(frame);
+      System.out.println("GuiProbe background "+color(frame, box.x + box.width - 12, box.y + 12)+", highlight "+color(frame, box.x + box.width - 12, top + 10));
+    });
+  }
+  static void editKeys(Object frame) throws Exception{
+    var clipboard= Toolkit.getDefaultToolkit().getSystemClipboard();
+    var old= clipboard.getContents(null);
+    var mac= System.getProperty("os.name").startsWith("Mac");
+    try{
+      for (int command : mac ? List.of(InputEvent.CTRL_DOWN_MASK, InputEvent.META_DOWN_MASK) : List.of(InputEvent.CTRL_DOWN_MASK)){
+        for (var keys : List.of("ax", "v", "acvv", "z")){
+          for (char c : keys.toCharArray()){ key(frame, KeyEvent.getExtendedKeyCodeForChar(c), c, command); }
+          texts(frame);
+        }
+      }
+    }
+    finally{ clipboard.setContents(old, null); }
+  }
+  static void picks(Path folder) throws Exception{
+    var done= new boolean[1];
+    while (!done[0]){
+      Thread.sleep(50);
+      EventQueue.invokeAndWait(() -> {
+        for (var w : Window.getWindows()){
+          if (!(w instanceof JDialog d) || !d.isShowing()){ continue; }
+          var chooser= (JFileChooser) SwingUtilities.getAncestorOfClass(JFileChooser.class, deepest(d.getContentPane()));
+          chooser.setCurrentDirectory(folder.toFile());
+          chooser.getUI().getDefaultButton(chooser).doClick();
+          done[0] = !d.isShowing();
+        }
+      });
+    }
+  }
+  static java.awt.Component deepest(java.awt.Container c){ return c.getComponentCount() == 0 ? c : c.getComponent(0) instanceof java.awt.Container k ? deepest(k) : c.getComponent(0); }
   static void alloc(MethodHandle render, Object frame) throws Throwable{
     int n= 200;
     for (int i= 0; i < 1000; i += 1){ render.invokeExact(frame); }

@@ -1135,7 +1135,7 @@ zeroMemo
     m.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
     m.getMainAttributes().putValue("Premain-Class", GuiProbe.class.getName());
     try (var out= new JarOutputStream(Files.newOutputStream(jar), m)){
-      for (var c : List.of(GuiProbe.class, GuiProbe.Step.class, GuiProbe.Ready.class)){
+      for (var c : List.of(GuiProbe.class, GuiProbe.Step.class, GuiProbe.Ready.class, GuiProbe.OnEdt.class)){
         var name= c.getName().replace('.', '/')+".class";
         out.putNextEntry(new ZipEntry(name));
         try (var in= c.getClassLoader().getResourceAsStream(name)){ in.transferTo(out); }
@@ -1222,6 +1222,149 @@ Parent: Main{ sys -> sys.sync.locked(base.Lists#(sys.sync.start(Child, Infos.msg
   @Test void aTextAreaWithATextAndThenAnAppendShowsItsLastLine(@TempDir Path tmp) throws IOException{
     var title= "The virtual pixels of the text of the text area of testGuiAppend that are below its view:\n";
     utils.Err.strCmp(title+"0", title+String.join("\n", probe(tmp, "testGuiAppend", "below")));
+  }
+  Path windowProject(Path tmp, String content){
+    return unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Color as Color;
+use base.Slots as Slots;
+use base.Pane as Pane;
+use base.Label as Label;
+use base.True as True;
+use base.False as False;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Shown: Main{ sys -> Block#
+  .let pane= {Slots#[mut Pane]}
+  .let label= {Slots#[mut Label]}
+  .let field= {Slots#[mut base.TextField]}
+  .return{sys.gui.run{f -> f.title "shown" .virtualPixelSpace(WidthNat#400, HeightNat#300).content%s}} }
+""".formatted(content));
+  }
+  @Test void aKeyGoesToTheTextThatHasTheFocusOfTheProgram(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".pane{:: .textField{:: .text \"a\"}.textField{:: .text \"b\" .focus}.textField{:: .text \"c\"}}");
+    assertEquals(List.of("[a]", "[bx]", "[c]"), probe(tmp, root, "typed"));
+  }
+  @Test void theTextThatLosesTheFocusToAnotherTextCommits(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Slots as Slots;
+use base.TextField as TextField;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Commits: Main{ sys -> Block#
+  .let next= {Slots#[mut TextField]}
+  .return{sys.gui.run{f -> f.title "commits" .virtualPixelSpace(WidthNat#400, HeightNat#300).content.pane{::
+    .textField{:: .focus .onEdit{_ -> Block#(next!.focus, base.Void)} .onCommit{e -> sys.out.println("GuiProbe commits " + (e.text))}}
+    .textField{:: .save next}}}} }
+""");
+    assertEquals(List.of("commits x", "[x]", "[]"), probe(tmp, root, "typed"));
+  }
+  @Test void selectSetsTheAnchorAndTheCaretAndShowsTheCaret(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".textArea{:: .text((\"line\" | \"\").repeat 90) .select(13, 8)}");
+    assertEquals(List.of("anchor 13, caret 8, scrolled by 0"), probe(tmp, root, "selected"));
+  }
+  @Test void selectOutsideTheTextIsAnError(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".textArea{:: .text \"ab\" .select(0, 3)}");
+    var out= main(root, List.of());
+    utils.Err.strCmp("[###]There is no position 3 in this TextArea: the text has 2 unicode scalar values[###]", out);
+  }
+  Path placeProject(Path tmp, String code){
+    return unitTestsProject(tmp, """
+use base.Main as Main;
+use base.Block as Block;
+use base.Void as Void;
+use base.Color as Color;
+use base.Slots as Slots;
+use base.Opt as Opt;
+use base.Opts as Opts;
+use base.Pane as Pane;
+use base.Int as Int;
+use base.XInt as XInt;
+use base.YInt as YInt;
+use base.WidthNat as WidthNat;
+use base.HeightNat as HeightNat;
+Place: {
+  #(top: mut Pane, w: mut Pane, x: Int, y: Int): mut Pane -> top.place(w, XInt#x, YInt#y);
+  .bare(p: mut Pane): mut Pane -> p.centered(base.False) .topInset 0 .leftInset 0 .widthGap 0 .radius 0;
+  }
+Shown: Main{ sys -> Block#
+  .let top= {Slots#[mut Pane]}
+  .let a= {Slots#[mut Pane]}
+  .let b= {Slots#[mut Pane]}
+  .var fromX= {+0}
+  .var fromY= {+0}
+%s}
+""".formatted(code));
+  }
+  @Test void aCopyOfAWidgetFollowsThePointerAndIsDroppedOnAnother(@TempDir Path tmp) throws IOException{
+    var root= placeProject(tmp, """
+  .let copy= {Slots#[mut Pane]}
+  .let follow= {mut Follow{x, y -> Block#
+    .let at= {top!.placeOf(a!)}
+    .return{Block#(Place#(top!, copy!, at.x.get + (x.get) - (fromX.get), at.y.get + (y.get) - (fromY.get)), Void)}}}
+  .return{sys.gui.run{f -> f.title "shown" .virtualPixelSpace(WidthNat#400, HeightNat#300).content.pane{p -> Place.bare(p.save top).background(Color.rgb(0, 0, 0))
+    .pane{:: .width 60 .height 30 .radius 0 .background(Color.rgb(255, 0, 0)).save a .mouse{::
+      .pressed{x, y, _, _, _ -> Block#
+        .do{fromX.set(x.get)}
+        .do{fromY.set(y.get)}
+        .do{Block#(top!.pane{:: .width 60 .height 30 .radius 0 .background(Color.rgb(0, 255, 0)).save copy}, Void)}
+        .return{follow#(x, y)}}
+      .dragged{x, y, _, _, _ -> follow#(x, y)}
+      .released{x, y, _, _, _ -> Block#
+        .do{Block#(top!.remove(copy!), Void)}
+        .let at= {top!.placeOf(a!)}
+        .return{top!.placeOf(b!).contains(XInt#(at.x.get + (x.get)), YInt#(at.y.get + (y.get))) ? { .then -> Block#(b!.background(Color.rgb(255, 255, 255)), Void); .else -> Void }}}}}
+    .pane{:: .width 60 .height 30 .radius 0 .background(Color.rgb(0, 0, 255)).save b}
+    .style{_ -> Place#(top!, b!, +200, +100)}}}}
+  }
+Follow: { mut #(x: XInt, y: YInt): Void""");
+    assertEquals(List.of("item ffff0000, copy ff00ff00, target ff0000ff", "item ffff0000, copy ff00ff00, target ff00ff00", "item ffff0000, copy ff000000, target ffffffff"), probe(tmp, root, "dropped"));
+  }
+  @Test void aPlacedBoxFollowsADragAndIsOverTheBoxesPlacedBefore(@TempDir Path tmp) throws IOException{ boxFollows(tmp, "top!"); }
+  @Test void aBoxThatIsRemovedAndPlacedAgainStaysInItsDrag(@TempDir Path tmp) throws IOException{ boxFollows(tmp, "top!.remove(held.get!)"); }
+  private void boxFollows(Path tmp, String top) throws IOException{
+    var root= placeProject(tmp, """
+  .var[mut Opt[mut Pane]] held= {{}}
+  .return{sys.gui.run{f -> f.title "shown" .virtualPixelSpace(WidthNat#400, HeightNat#300).content.pane{p -> Place.bare(p.save top).background(Color.rgb(0, 0, 0))
+    .pane{:: .width 60 .height 60 .radius 0 .background(Color.rgb(255, 0, 0)).save a .mouse{:: .pressed{x, y, _, _, _ -> Block#(held.set(Opts#(a!)), fromX.set(x.get), fromY.set(y.get))}}}
+    .pane{:: .width 60 .height 60 .radius 0 .background(Color.rgb(0, 255, 0)).save b .mouse{:: .pressed{x, y, _, _, _ -> Block#(held.set(Opts#(b!)), fromX.set(x.get), fromY.set(y.get))}}}
+    .mouse{:: .dragged{x, y, _, _, _ -> Block#(Place#(%s, held.get!, x.get - (fromX.get), y.get - (fromY.get)), Void)}}
+    .style{_ -> Block#(Place#(top!, a!, +0, +0), Place#(top!, b!, +100, +0))}}}}""".formatted(top));
+    assertEquals(List.of("at 80 20, overlap ffff0000", "at 90 5, overlap ff00ff00"), probe(tmp, root, "boxes"));
+  }
+  @Test void theFocusEndsWhenTheNextPictureDoesNotShowItsText(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, """
+.pane{p -> Block#(p.save pane .textField{:: .width 90 .height 40 .save field}, p
+  .button{:: .text "again" .action{Block#(field!.focus, pane!.remove(field!).place(field!, base.XInt#(+10), base.YInt#(+60)), base.Void)}}
+  .button{:: .text "out" .action{Block#(field!.focus, pane!.remove(field!), base.Void)}}
+  .button{:: .text "back" .action{Block#(pane!.place(field!, base.XInt#(+10), base.YInt#(+60)), base.Void)}})}""");
+    assertEquals(List.of("[x]", "[x]"), probe(tmp, root, "returned"));
+  }
+  @Test void aMenuHasTheColorsOfTheProgram(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, """
+.pane{:: .button{b -> b.text "open" .action{b.openMenu{:: .background(Color.rgb(255, 240, 200)).highlight(Color.rgb(200, 80, 60)).foreground(Color.rgb(80, 50, 30))
+  .item{:: .text "first"}.item{:: .text "second"}}}}}""");
+    assertEquals(List.of("background fffff0c8, highlight ffc8503c"), probe(tmp, root, "menu"));
+  }
+  @Test void theKeysToSelectCutCopyPasteAndUndoWorkInATextAlsoWithCommandOnMacOS(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".pane{:: .textField{:: .text \"hello\" .width 200 .focus}}");
+    var once= List.of("[]", "[hello]", "[hellohello]", "[hello]");
+    var mac= System.getProperty("os.name").startsWith("Mac");
+    assertEquals(mac ? Stream.concat(once.stream(), once.stream()).toList() : once, probe(tmp, root, "edits"));
+  }
+  @Test void theFolderThatTheDialogShowsCanBePicked(@TempDir Path tmp) throws IOException{
+    var open= Files.createDirectory(tmp.resolve("open"));
+    var root= unitTestsProject(tmp, "use base.Main as Main;\nPicks: Main{ sys -> sys.out.println(sys.nonPortable.desk.pick({})!) }\n");
+    var out= main(root, List.of("-Dprobe.tmp="+open, "-javaagent:"+probeJar(tmp)+"=picks"));
+    utils.Err.strCmp("[###]"+open.toRealPath().getFileName()+"[###]", out);
+  }
+  @Test void aRunOfUnitTestsWithNoTestLeavesALog(@TempDir Path tmp) throws IOException{
+    var root= unitTestsProject(tmp, "use base.UnitTests as UnitTests;\nNothing: UnitTests{::}\n");
+    main(root, List.of());
+    try (var logs= Files.list(root.resolve(".out").resolve("logs").resolve("_base"))){ assertEquals("\n", Files.readString(OneOr.of("Expected one log", logs))); }
   }
   @Test void aTextAreaThatADividerMakesTallerShowsNoEmptySpaceBelowItsText(@TempDir Path tmp) throws IOException{
     var root= unitTestsProject(tmp, """
