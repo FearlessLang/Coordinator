@@ -51,6 +51,7 @@ public final class GuiProbe{
       if (mode.equals("tiles")){ tiles(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("tabs")){ tabs(frame); }
       else if (mode.equals("details")){ details(frame); }
+      else if (mode.equals("card")){ card(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("scrolled")){ scrolled(frame, Path.of(System.getProperty("probe.tmp"))); }
       else if (mode.equals("ends")){ ends(); }
       else if (mode.equals("compiles")){ compiles(frame, Path.of(System.getProperty("probe.tmp"))); }
@@ -134,39 +135,77 @@ public final class GuiProbe{
       else{ l.windowGainedFocus(e); }
     }
   }
-  static void half(Object frame, Path tmp) throws Exception{
-    click(frame, "a");
-    var at= new Point[1];
-    while (at[0] == null){
-      click(frame, "Project");
-      drained(frame);
-      EventQueue.invokeAndWait(() -> {
-        try{
-          if ((boolean) get(frame, "layoutDirty")){ return; }
-          var p= pressed(frame, "Look again").orElseThrow();
-          if (get(get(frame, "mouse"), "gesture").toString().contains("_Button")){ at[0] = p; return; }
-          released(frame, p);
-        }
-        catch (ReflectiveOperationException e){ throw new Error(e); }
-      });
-    }
-    Files.createFile(tmp.resolve("go"));
-    var w= (Window) get(get(frame, "stage"), "f");
-    EventQueue.invokeAndWait(() -> List.of(WindowEvent.WINDOW_LOST_FOCUS, WindowEvent.WINDOW_GAINED_FOCUS).forEach(id -> focus(w, new WindowEvent(w, id))));
+  static void shown(Object frame, String... texts) throws Exception{
     var seen= new boolean[1];
     while (!seen[0]){
       Thread.sleep(20);
       EventQueue.invokeAndWait(() -> {
-        try{ seen[0] = button(get(frame, "top"), "code, busy").isPresent() && button(get(frame, "top"), "Terminate").isPresent(); }
+        try{
+          seen[0] = true;
+          for (var t : texts){ seen[0] &= button(get(frame, "top"), t).isPresent(); }
+        }
         catch (ReflectiveOperationException e){ throw new Error(e); }
       });
     }
+  }
+  static void half(Object frame, Path tmp) throws Exception{
+    click(frame, "a");
+    outputWhen(frame, a -> ((StringBuilder) get(a, "buf")).toString().endsWith("hello\n"));
+    still(frame);
+    var at= new Point[1];
+    EventQueue.invokeAndWait(() -> {
+      try{ at[0] = pressed(frame, "Clear").orElseThrow(); }
+      catch (ReflectiveOperationException e){ throw new Error(e); }
+    });
+    Files.createFile(tmp.resolve("go"));
+    activate(frame);
+    shown(frame, "code, busy", "Terminate");
     drained(frame);
     EventQueue.invokeAndWait(() -> {
       try{ released(frame, at[0]); }
       catch (ReflectiveOperationException e){ throw new Error(e); }
     });
-    drained(frame);
+    outputWhen(frame, a -> ((StringBuilder) get(a, "buf")).isEmpty());
+    System.out.println("GuiProbe cleared");
+  }
+  static void activate(Object frame) throws Exception{
+    var w= (Window) get(get(frame, "stage"), "f");
+    EventQueue.invokeAndWait(() -> List.of(WindowEvent.WINDOW_LOST_FOCUS, WindowEvent.WINDOW_GAINED_FOCUS).forEach(id -> focus(w, new WindowEvent(w, id))));
+  }
+  static void card(Object frame, Path tmp) throws Exception{
+    click(frame, "a");
+    for (var item : List.of("data", "Delete cache", "Forget")){
+      shown(frame, "code  \u25BE");
+      still(frame);
+      click(frame, "code  \u25BE");
+      choose(frame, 0, item);
+      if (item.equals("Forget")){ choose(frame, 1, "Yes, forget it"); }
+      drained(frame);
+    }
+    var asked= Files.readString(tmp.resolve("log.txt")).lines().filter("RefreshCache"::equals).count();
+    activate(frame);
+    while (Files.readString(tmp.resolve("log.txt")).lines().filter("RefreshCache"::equals).count() == asked){ Thread.sleep(20); }
+  }
+  static void choose(Object frame, int menu, String text) throws Exception{
+    var done= new boolean[1];
+    while (!done[0]){
+      Thread.sleep(20);
+      EventQueue.invokeAndWait(() -> {
+        try{
+          var menus= get(frame, "menus");
+          var open= (List<?>) get(menus, "open");
+          if (open.size() <= menu){ return; }
+          var items= (List<?>) get(method(open.get(menu), "menu").invoke(open.get(menu)), "items");
+          for (int i= 0; i < items.size(); i += 1){
+            if (items.get(i) == null || !get(items.get(i), "text").equals(text)){ continue; }
+            method(menus, "choose", int.class, int.class).invoke(menus, menu, i);
+            done[0] = true;
+            return;
+          }
+        }
+        catch (ReflectiveOperationException e){ throw new Error(e); }
+      });
+    }
   }
   static void cut(Object frame, Path tmp) throws Exception{
     click(frame, "a");
@@ -209,10 +248,10 @@ public final class GuiProbe{
   }
   static void compiles(Object frame, Path tmp) throws Exception{
     click(frame, "a");
-    click(frame, "a: code, busy, compiling");
+    shown(frame, "code, compiling  \u25BE", "Terminate");
     System.out.println("GuiProbe compiling");
     Files.createFile(tmp.resolve("go"));
-    click(frame, "a: code, changed since the last compile");
+    shown(frame, "code  \u25BE", "Compile");
     System.out.println("GuiProbe ended");
   }
   static void scrolled(Object frame, Path tmp) throws Exception{
@@ -400,14 +439,22 @@ public final class GuiProbe{
   }
   static void tabs(Object frame) throws Exception{
     click(frame, "weather");
-    for (var tab : List.of("Output", "Attenuators", "Project", "no name")){
-      click(frame, tab);
+    for (var tab : List.of("Output", "Attenuators", "no name", "mm")){
+      click(frame, tab.equals("mm") ? cutName(get(frame, "top"), tab).orElseThrow() : tab);
       still(frame);
       EventQueue.invokeAndWait(() -> {
         try{ System.out.println("GuiProbe "+tab+": "+outOfReach(get(frame, "top"))); }
         catch (ReflectiveOperationException e){ throw new Error(e); }
       });
     }
+  }
+  static Optional<String> cutName(Object w, String start) throws ReflectiveOperationException{
+    if (w.getClass().getName().equals("_base._Label") && get(w, "text") instanceof String s && s.startsWith(start)){ return Optional.of(s); }
+    for (var k : (List<?>) method(w, "children").invoke(w)){
+      var res= cutName(k, start);
+      if (res.isPresent()){ return res; }
+    }
+    return Optional.empty();
   }
   static void still(Object frame) throws Exception{
     drained(frame);
