@@ -71,6 +71,9 @@ public final class GuiProbe{
       else if (mode.equals("boxes")){ boxes(frame); }
       else if (mode.equals("returned")){ returned(frame); }
       else if (mode.equals("menu")){ menu(frame); }
+      else if (mode.equals("hovered")){ hovered(frame); }
+      else if (mode.equals("titles")){ titles(frame); }
+      else if (mode.equals("opened")){ opened(frame); }
       else if (mode.equals("edits")){ editKeys(frame); }
       else{
         Thread.sleep(1000);
@@ -549,8 +552,55 @@ public final class GuiProbe{
     }
   }
   static Object menuOf(Object frame) throws ReflectiveOperationException{ return ((List<?>) get(get(frame, "menus"), "open")).getFirst(); }
+  static Point place(Object frame, String text, int dx) throws ReflectiveOperationException{
+    var c= (JComponent) get(button(get(frame, "top"), text).orElseThrow(), "component");
+    return SwingUtilities.convertPoint(c, dx, c.getHeight()/2, (JComponent) get(get(frame, "top"), "component"));
+  }
+  static int green(Object frame, Point p) throws ReflectiveOperationException{ return Integer.parseInt(color(frame, p.x, p.y).substring(4, 6), 16); }
+  static int[] hover(Object frame, String text) throws Exception{
+    var res= new int[2];
+    sendOnEdt(frame, "mouseMoved", MouseEvent.MOUSE_MOVED, 0, 390, 290);
+    onEdt(frame, () -> res[0] = green(frame, place(frame, text, 5)));
+    onEdt(frame, () -> { var p= place(frame, text, 20); send(frame, "mouseMoved", MouseEvent.MOUSE_MOVED, 0, p.x, p.y); });
+    onEdt(frame, () -> res[1] = green(frame, place(frame, text, 5)));
+    return res;
+  }
+  static void hovered(Object frame) throws Exception{
+    for (var text : List.of("light", "dark")){
+      var c= hover(frame, text);
+      System.out.println("GuiProbe "+text+": "+(c[1] < c[0] ? "darker" : c[1] > c[0] ? "lighter" : "the same"));
+    }
+  }
+  static void titles(Object frame) throws Exception{
+    for (var open : List.of("one", "two")){
+      click(frame, open);
+      var closed= open.equals("one") ? "two" : "one";
+      var c= hover(frame, closed);
+      var o= hover(frame, open);
+      onEdt(frame, () -> {
+        int page= green(frame, new Point(200, 200));
+        System.out.println("GuiProbe open "+open+": "+(o[0] == page && o[1] == page ? "as the page" : "other")+", "+closed+": "+(c[0] < page ? "darker" : "other")+", under the pointer "+(c[1] < c[0] ? "darker" : "other"));
+      });
+    }
+  }
+  static void opened(Object frame) throws Exception{
+    for (var text : List.of("wide", "small")){
+      var before= new int[1];
+      onEdt(frame, () -> before[0] = green(frame, place(frame, text, 5)));
+      click(frame, text);
+      onEdt(frame, () -> {
+        var box= (Rectangle) method(menuOf(frame), "box").invoke(menuOf(frame));
+        var c= (JComponent) get(button(get(frame, "top"), text).orElseThrow(), "component");
+        var at= SwingUtilities.convertPoint(c, 0, c.getHeight(), (JComponent) get(get(frame, "top"), "component"));
+        System.out.println("GuiProbe "+text+" of "+c.getWidth()+": right "+(box.x - at.x)+", below "+(box.y - at.y)+", width "+box.width+", the button is "+(green(frame, place(frame, text, 5)) < before[0] ? "darker" : "the same"));
+        method(get(frame, "menus"), "close", int.class).invoke(get(frame, "menus"), 0);
+      });
+    }
+  }
   static void menu(Object frame) throws Exception{
     click(frame, "open");
+    drained(frame);
+    Thread.sleep(200);
     onEdt(frame, () -> {
       var open= menuOf(frame);
       var box= (Rectangle) method(open, "box").invoke(open);
