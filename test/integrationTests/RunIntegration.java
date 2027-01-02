@@ -1349,6 +1349,18 @@ Follow: { mut #(x: XInt, y: YInt): Void""");
   .item{:: .text "first"}.item{:: .text "second"}}}}}""");
     assertEquals(List.of("background fffff0c8, highlight ffc8503c"), probe(tmp, root, "menu"));
   }
+  @Test void aLightButtonGetsDarkerUnderThePointerAndADarkOneLighter(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".pane{:: .button{:: .text \"light\" .background(Color.rgb(240, 240, 240))}.button{:: .text \"dark\" .background(Color.rgb(40, 60, 90))}}");
+    assertEquals(List.of("light: darker", "dark: lighter"), probe(tmp, root, "hovered"));
+  }
+  @Test void theOpenTabHasTheColorOfItsPageAndTheOthersAreDarker(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".sections{:: .fill.tabs True .background(Color.rgb(250, 250, 250)) .section.label{:: .text \"one\" .width 60}.and.pane{:: .fill}.section.label{:: .text \"two\" .width 60}.and.pane{:: .fill}}");
+    assertEquals(List.of("open one: as the page, two: darker, under the pointer darker", "open two: as the page, one: darker, under the pointer darker"), probe(tmp, root, "titles"));
+  }
+  @Test void aMenuOpensALittleBelowItsWidgetAndIsAtLeastAsWideAndTheWidgetIsDarker(@TempDir Path tmp) throws IOException{
+    var root= windowProject(tmp, ".pane{:: .maxPerLine 1 .button{b -> b.text \"wide\" .width 220 .action{b.openMenu{:: .item{:: .text \"a\"}}}}.button{b -> b.text \"small\" .width 60 .action{b.openMenu{:: .item{:: .text \"a\"}}}}}");
+    assertEquals(List.of("wide of 220: right 0, below 4, width 220, the button is darker", "small of 60: right 0, below 4, width 150, the button is darker"), probe(tmp, root, "opened"));
+  }
   @Test void theKeysToSelectCutCopyPasteAndUndoWorkInATextAlsoWithCommandOnMacOS(@TempDir Path tmp) throws IOException{
     var root= windowProject(tmp, ".pane{:: .textField{:: .text \"hello\" .width 200 .focus}}");
     var once= List.of("[]", "[hello]", "[hellohello]", "[hello]");
